@@ -26,7 +26,7 @@ import numpy as np
 from scipy.optimize import Bounds, minimize
 from scipy.special import gammaln
 
-from .aicc import get_nparams, getAICc
+from .aicc import get_nparams, getAICc, subepidemicAICcAdjustment
 from .errors import SubEpiPredictError, subepidemicWarning
 from .identifiability import subepidemicBoundSummary, subepidemicIdentifiability, subepidemicPrintPII
 from .likelihood import subepidemicObjective
@@ -815,14 +815,17 @@ def fittingModifiedLogisticFunctionPatchABC(
         # The optimizer dimension is fixed for this entire threshold sweep.
         # A candidate that is too large for this series is not fitted: its AICc
         # would be infinite or, worse, lowered by a negative small-sample term.
+        # Fit revision m3: the first point is fixed at the first observation and
+        # does not count, so ydata.size - 1 points carry information.
         kCandidate = get_nparams(method1, dist1, nCandidate, flag1, 1, onset_fixed)
-        if ydata.size <= kCandidate + 1:
+        if ydata.size - 1 <= kCandidate + 1:
             candidatesTooLarge.append([nCandidate, kCandidate, ydata.size])
             subepidemicWarning(
                 "SubEpiPredict:CandidateTooLarge",
                 "Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points "
-                "(AICc needs more than %d). They are left out of the screen.",
-                nCandidate, kCandidate, ydata.size, kCandidate + 1,
+                "(AICc needs more than %d: the first point is fixed and does not count). "
+                "They are left out of the screen.",
+                nCandidate, kCandidate, ydata.size, kCandidate + 2,
             )  # fmt: skip
             continue
 
@@ -922,7 +925,10 @@ def fittingModifiedLogisticFunctionPatchABC(
             P, _, _ = subepidemicOrderLabels(P, nCandidate, onset_fixed, onset_thr, I0)
             previousP = P
 
-            AICc = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed)[0]
+            # Fit revision m3: AICc is the complete likelihood of the points after
+            # the first one, whose fitted value is I0 whatever the parameters are.
+            fvalAdjust = subepidemicAICcAdjustment(method1, ydata, I0, float(P[-2]), float(P[-1]))[0]
+            AICc = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust)[0]
 
             rankRows.append([nCandidate, onset_thr, AICc])
             row = np.zeros(nzMax)
@@ -1162,7 +1168,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
             "Ranked model %d was fitted with %d sub-epidemics but reconstructs with %d active."
             % (rank1, npatches, rankedDetail.nActive),
         )
-    AICcCheck = getAICc(method1, dist1, npatches, flag1, 1, fvalRanked, ydata.size, onset_fixed)[0]
+    fvalAdjustRanked = subepidemicAICcAdjustment(method1, ydata, I0, float(P0[-2]), float(P0[-1]))[0]  # as in the screen
+    AICcCheck = getAICc(method1, dist1, npatches, flag1, 1, fvalRanked, ydata.size, onset_fixed, fvalAdjustRanked)[0]
     if abs(AICcCheck - AICc_best) > 1e-8 * max(1, abs(AICc_best)):
         subepidemicWarning(
             "SubEpiPredict:RankedScoreChanged",

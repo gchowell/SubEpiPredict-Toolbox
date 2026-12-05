@@ -125,7 +125,8 @@ if rankedDetail.nActive~=npatches
         'Ranked model %d was fitted with %d sub-epidemics but reconstructs with %d active.', ...
         rank1,npatches,rankedDetail.nActive);
 end
-AICcCheck=getAICc(method1,dist1,npatches,flag1,1,fvalRanked,length(ydata),onset_fixed);
+fvalAdjustRanked=subepidemicAICcAdjustment(method1,ydata,I0,P0(end-1),P0(end)); % as in the screen (fit revision m3)
+AICcCheck=getAICc(method1,dist1,npatches,flag1,1,fvalRanked,length(ydata),onset_fixed,fvalAdjustRanked);
 if abs(AICcCheck-AICc_best)>1e-8*max(1,abs(AICc_best))
     subepidemicWarning('SubEpiPredict:RankedScoreChanged', ...
         ['Ranked model %d: AICc %.10g at the saved vector differs from the ranked AICc %.10g. ', ...

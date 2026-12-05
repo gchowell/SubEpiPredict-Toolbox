@@ -2,7 +2,7 @@
 
 The MATLAB numbers are those shown in the reference figures of the repository
 (docs/images/ranking_profiles.png and docs/images/parameters.png), which were
-made with fit revision m1 and random seed 1 (docs/images/README_figures_info.txt):
+made with fit revision m3 and random seed 1 (docs/images/README_figures_info.txt):
 the onset thresholds of the four ranked models, the AICc as printed with six
 significant digits, and the estimates of ranked model 1 with three.
 
@@ -14,6 +14,10 @@ Run from the ``python`` folder (the fit takes several minutes)::
 
 The comparison is printed and written to
 docs/validation/quickstart_vs_matlab.txt.
+
+Before fit revision m3 the figures showed AICc = -1.09196e+06 for the four
+models (twice the objective without sum(log(y!)), plus the penalty for 75
+points).
 """
 
 import argparse
@@ -35,7 +39,7 @@ from subepipredict.figures import _localNumber  # noqa: E402
 
 # read off the MATLAB figures
 MATLAB_THRESHOLDS = ["1140.5536", "0", "27361.7865", "28501.8401"]
-MATLAB_AICC = "-1.09196e+06"
+MATLAB_AICC = ["892.158", "893.687", "895.603", "895.667"]  # ranked models 1 to 4
 MATLAB_RANK1 = {"r_1": "0.561", "r_2": "4.63", "p_1": "0.826", "p_2": "0.659", "a_1": "1", "a_2": "1",
                 "K_1": "80400", "K_2": "24800"}  # fmt: skip
 
@@ -70,10 +74,10 @@ def main():
     for k in range(4):
         thr = num2str(RMSES[k, 1])
         aicc = "%.6g" % RMSES[k, 2]
-        same = thr == MATLAB_THRESHOLDS[k] and aicc == MATLAB_AICC and int(RMSES[k, 0]) == 2
+        same = thr == MATLAB_THRESHOLDS[k] and aicc == MATLAB_AICC[k] and int(RMSES[k, 0]) == 2
         ok = ok and same
         lines.append("  %4d  %13d   %12s   %12s   %13s  %13s   %.4f   %s" % (
-            k + 1, RMSES[k, 0], MATLAB_THRESHOLDS[k], thr, MATLAB_AICC, aicc, RMSES[k, 2], "same" if same else "DIFFERENT"))
+            k + 1, RMSES[k, 0], MATLAB_THRESHOLDS[k], thr, MATLAB_AICC[k], aicc, RMSES[k, 2], "same" if same else "DIFFERENT"))
     lines.append("")
     lines.append("Estimates of ranked model 1 (three significant digits, as in the titles of the parameter figure)")
     lines.append("  parameter      MATLAB      Python   Python (full)")

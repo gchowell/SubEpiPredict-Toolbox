@@ -34,7 +34,13 @@ function varargout = subepidemicFitSignature(saved)
 %   'm2'  bounds of r by kernel (subepidemicSearchSpace.m, settings
 %         rBoundsByKernel and rRateBounds): logistic, Richards and Gompertz
 %         fits change; GGM, GLM and GRM fits do not.
-fitRevision = 'm2';
+%   'm3'  AICc (getAICc.m, get_nparams.m, subepidemicAICcAdjustment.m): complete
+%         likelihood, the first point not counted, the variance of least
+%         squares counted for every dist1. The fitted parameters of a
+%         candidate do not change; its AICc does, and with it the ranking of
+%         close candidates, the weights of the ensemble and the largest
+%         candidate a short series allows.
+fitRevision = 'm3';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction'};
 settings = subepidemicFitSettings();

@@ -22,7 +22,9 @@ from .utils import rng as _seed_rng
 
 # fit revision of the MATLAB toolbox this port follows (subepidemicFitSignature.m)
 # m2: bounds of r by kernel (rBoundsByKernel, rRateBounds); GGM, GLM and GRM fits are unchanged
-FIT_REVISION = "m2"
+# m3: AICc as the complete likelihood of the points after the first one, and the variance of least
+#     squares counted for every dist1; fitted parameters are unchanged, AICc and close rankings are not
+FIT_REVISION = "m3"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,

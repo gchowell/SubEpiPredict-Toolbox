@@ -203,17 +203,20 @@ for npatches2=[npatchess]
     nCandidate=npatches2;
     npatches=nCandidate;
 
-    % Revision h. AICc is defined only when the points fitted exceed the
-    % number of parameters by more than one (see getAICc.m). A candidate that
-    % is too large for this series is not fitted: its AICc would be infinite
-    % or, worse, lowered by a negative small-sample term.
+    % Revision h. AICc is defined only when the points that carry information
+    % exceed the number of parameters by more than one (see getAICc.m). A
+    % candidate that is too large for this series is not fitted: its AICc
+    % would be infinite or, worse, lowered by a negative small-sample term.
+    % Fit revision m3: the first point is fixed at the first observation and
+    % does not count, so length(ydata)-1 points carry information.
     kCandidate=get_nparams(method1,dist1,nCandidate,flag1,1,onset_fixed);
-    if length(ydata)<=kCandidate+1
+    if length(ydata)-1<=kCandidate+1
         candidatesTooLarge(end+1,:)=[nCandidate kCandidate length(ydata)]; %#ok<AGROW>
         subepidemicWarning('SubEpiPredict:CandidateTooLarge', ...
             ['Models with %d sub-epidemic(s) have %d parameters, too many for the %d data points ', ...
-             '(AICc needs more than %d). They are left out of the screen.'], ...
-            nCandidate,kCandidate,length(ydata),kCandidate+1);
+             '(AICc needs more than %d: the first point is fixed and does not count). ', ...
+             'They are left out of the screen.'], ...
+            nCandidate,kCandidate,length(ydata),kCandidate+2);
         continue
     end
     
@@ -341,7 +344,11 @@ for npatches2=[npatchess]
 
         previousP=P;
 
-        AICc=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed);
+        % Fit revision m3: AICc is the complete likelihood of the points after
+        % the first one, whose fitted value is I0 whatever the parameters are
+        % (getAICc.m, subepidemicAICcAdjustment.m).
+        fvalAdjust=subepidemicAICcAdjustment(method1,ydata,I0,P(end-1),P(end));
+        AICc=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed,fvalAdjust);
 
         RMSES(count1,:)=[nCandidate onset_thr AICc];
         PS(count1,1:expectedDimension)=P;
@@ -357,7 +364,7 @@ candidateFitInfo=candidateFitInfo(1:nEvaluated);
 if count1==1 && ~isempty(candidatesTooLarge) && nEvaluated==0
     error('SubEpiPredict:TooFewDataPoints', ...
         ['No model can be ranked: the series has %d data points and the smallest model has %d parameters. ', ...
-         'AICc needs more data points than parameters plus one.'], ...
+         'AICc needs more data points than parameters plus two (the first point is fixed and does not count).'], ...
         length(ydata),min(candidatesTooLarge(:,2)));
 end
 if count1==1

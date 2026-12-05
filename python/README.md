@@ -156,26 +156,26 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 237 tests, a few seconds
-python -m pytest                   # 263 tests, about 2 minutes
+python -m pytest -m "not slow"     # 267 tests, a few seconds
+python -m pytest                   # 293 tests, about 2 minutes
 ```
 
 The MATLAB repository has no test files, so the tests were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS and rolling summaries, the moments of every error structure), the simulation against an event-driven solve of the coupled system, the error identifiers, and whole runs with small settings: fit, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, synchronous onsets, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits.
 
 ### Agreement with the MATLAB toolbox
 
-No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start (fit revision `m1`, seed 1):
+No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start (fit revision `m3`, seed 1; figures of 2026-12-05):
 
 - The two README checks hold: the four later observations are 1589, 1735, 1773 and 1665, the baseline is 1,675.71 deaths per day and its four-day MAE is 63.5.
-- The four ranked models are the same as in [`docs/images/ranking_profiles.png`](../docs/images/ranking_profiles.png): two sub-epidemics with onset thresholds 1140.5536, 0, 27361.7865 and 28501.8401, in that order, and AICc -1.09196e+06.
-- The estimates of ranked model 1 agree with the titles of [`docs/images/parameters.png`](../docs/images/parameters.png) in the three digits shown, except `p_1`, which is 0.825 here and 0.826 there (0.8255 before rounding):
+- The four ranked models are the same as in [`docs/images/ranking_profiles.png`](../docs/images/ranking_profiles.png): two sub-epidemics with onset thresholds 1140.5536, 0, 27361.7865 and 28501.8401, in that order, with AICc 892.158, 893.687, 895.603 and 895.667, the six digits the figure prints (892.1582, 893.6867, 895.6025 and 895.6665 here). Before fit revision `m3` the figure showed -1.09196e+06 for all four: twice the objective without `sum(log(y!))`, plus the penalty for 75 points.
+- The estimates of ranked model 1 agree with the titles of [`docs/images/parameters.png`](../docs/images/parameters.png) in the three digits shown, except `K_1`, which is 80300 here and 80400 there (80349 before rounding, 0.06% apart):
 
 | | r₁ | r₂ | p₁ | p₂ | K₁ | K₂ |
 |---|---:|---:|---:|---:|---:|---:|
 | MATLAB figure | 0.561 | 4.63 | 0.826 | 0.659 | 80400 | 24800 |
-| Python | 0.5609 | 4.627 | 0.8255 | 0.6585 | 80352 | 24776 |
+| Python | 0.5608 | 4.629 | 0.8255 | 0.6585 | 80349 | 24771 |
 
-[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt). One test (`test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures`) refits ranked model 1 and checks these numbers.
+[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt). One test (`test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures`) refits ranked model 1 and checks these numbers, including the AICc of the figure and its value from `scipy.stats`.
 
 Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The examples other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their option files.
 

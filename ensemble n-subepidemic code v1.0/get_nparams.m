@@ -46,7 +46,14 @@ if fixI0==0 %fix initial datum or estimated
 end
 
 
-if method1==0 & dist1==0 % Normal distribution -- one parameter for variance
+% Least squares (method1 = 0) counts one parameter for the residual variance
+% whatever dist1 is: the AICc of a least-squares fit is a Gaussian likelihood
+% with an estimated variance, and dist1 only selects the noise of the
+% bootstrap. (Until December 2026 the variance was counted only for
+% dist1 = 0, so the same fit had a different AICc with dist1 = 1 or 2. As in
+% GrowthPredict and QuantDiffForecast.) dist1 stays in the argument list for
+% compatibility; it is not used.
+if method1==0 % least squares: residual variance
 
     numparams=numparams+1;
 

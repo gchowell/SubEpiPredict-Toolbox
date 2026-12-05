@@ -14,7 +14,7 @@ See the README of the ``python`` folder for the differences from MATLAB.
 
 from __future__ import annotations
 
-from .aicc import get_nparams, getAICc
+from .aicc import get_nparams, getAICc, subepidemicAICcAdjustment
 from .doubling import getDoublingTimeCurve
 from .errors import SubEpiPredictError, SubEpiPredictWarning, subepidemicWarning, subepidemicWarningLog
 from .figures import (
