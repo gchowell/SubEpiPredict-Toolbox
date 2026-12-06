@@ -40,7 +40,10 @@ function varargout = subepidemicFitSignature(saved)
 %         candidate do not change; its AICc does, and with it the ranking of
 %         close candidates, the weights of the ensemble and the largest
 %         candidate a short series allows.
-fitRevision = 'm3';
+%   'm4'  The generalized Richards model (flag1 = 2) is r*C^p*(1-(C/K)^a), with
+%         the exponent on C/K (modifiedLogisticGrowthPatch.m). Fits with
+%         flag1 = 2 change; fits with any other flag1 do not.
+fitRevision = 'm4';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction'};
 settings = subepidemicFitSettings();

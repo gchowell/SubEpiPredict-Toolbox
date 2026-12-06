@@ -17,12 +17,11 @@ threshold to the solver tolerance, and starts the next sub-epidemic from its
 seed at that time. The trajectory is the same function of time as in MATLAB;
 the two solvers agree to their tolerances (RelTol 1e-8, AbsTol 1e-10).
 
-One expression is guarded. The generalized Richards kernel (flag1 = 2) contains
-``(1 - C/K)^a``, which is complex when ``C > K`` and ``a`` is not a whole
-number. The solution of the model never exceeds ``K``, but a solver probes
-states slightly above it once a sub-epidemic has saturated. The port sets the
-growth rate to zero there, so a saturated curve stays at ``K``; MATLAB returns
-a complex trajectory in that case, which ``simulateSubepidemic.m`` refuses.
+The generalized Richards kernel (flag1 = 2) is ``r C^p (1 - (C/K)^a)`` since
+fit revision m4, as in GrowthPredict: with ``p = 1`` it is the Richards model
+(flag1 = 4) and with ``a = 1`` the generalized logistic model (flag1 = 1).
+Until then it was ``r C^p (1 - C/K)^a``, which is complex for ``C > K`` with a
+fractional ``a`` and needed a guard here; the present expression needs none.
 """
 
 from __future__ import annotations
@@ -121,19 +120,12 @@ def _rhs(flag1, r, p, a, K):
             except (ValueError, ZeroDivisionError):
                 return (nan,)
 
-    elif flag1 == 2:  # Generalized Richards (existing expression retained)
-        aWhole = float(a).is_integer()
+    elif flag1 == 2:  # Generalized Richards: the exponent a is on C/K
 
         def rhs(y, t):
             c = y[0]
             try:
-                base = 1 - c / K
-                if base < 0 and not aWhole:
-                    # (negative)^a is complex for a fractional a. The solution of
-                    # the model never exceeds K, but a solver may probe a state
-                    # just above it; growth is zero there (see the module notes).
-                    base = 0.0
-                return ((r * pow_(c, p)) * pow_(base, a),)
+                return ((r * pow_(c, p)) * (1 - pow_(c / K, a)),)
             except OverflowError:
                 return (inf,)
             except (ValueError, ZeroDivisionError):
@@ -194,7 +186,7 @@ def modifiedLogisticGrowthPatch(t, x, rs1, ps1, as1, Ks1, npatches, onset_thr, f
     to :func:`simulateSubepidemic`. Returns an array of length ``npatches``.
 
     Growth expressions (flag1): 0 ``r C^p``; 1 ``r C^p (1 - C/K)``;
-    2 ``r C^p (1 - C/K)^a``; 3 ``r C (1 - C/K)``; 4 ``r C (1 - (C/K)^a)``;
+    2 ``r C^p (1 - (C/K)^a)``; 3 ``r C (1 - C/K)``; 4 ``r C (1 - (C/K)^a)``;
     5 ``r C log(K/C)``.
     """
     if activeMask is None:

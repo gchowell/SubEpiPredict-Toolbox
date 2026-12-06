@@ -282,3 +282,28 @@ def test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures(covid_se
     assert P[0] == pytest.approx(0.561, abs=0.002) and P[1] == pytest.approx(4.63, abs=0.02)
     assert P[2] == pytest.approx(0.826, abs=0.002) and P[3] == pytest.approx(0.659, abs=0.002)
     assert P[6] == pytest.approx(80400, abs=200) and P[7] == pytest.approx(24800, abs=100)
+
+
+# ---- generalized Richards, r C^p (1 - (C/K)^a) (fit revision m4) ---------------------
+
+
+def test_richards_fit_has_the_same_objective_under_generalized_richards():
+    # Richards is the generalized Richards model with p = 1: the same parameters give the same objective
+    y = sp.simulateSubepidemic(T, 4.0, 1, 0, 0, 2, [0.8], [0.9], [1.8], [3000.0])[2]
+    LB, UB, isLog, z0 = sp.subepidemicSearchSpace(1, y, 4, 0)
+    P, fval, info = sp.fitSubepidemicModel(context(y, flag1=4), z0, LB, UB, isLog, None, 4)
+    assert info.success and P[1] == 1
+    assert sp.subepidemicObjective(P, context(y, flag1=2))[0] == pytest.approx(fval, rel=1e-12)
+
+
+@pytest.mark.slow
+def test_recovers_the_parameters_of_a_noise_free_generalized_richards_curve():
+    y = sp.simulateSubepidemic(T, 4.0, 1, 0, 0, 2, [0.8], [0.9], [1.8], [3000.0])[2]
+    LB, UB, isLog, z0 = sp.subepidemicSearchSpace(1, y, 2, 0)
+    P, fval, info = sp.fitSubepidemicModel(context(y, flag1=2), z0, LB, UB, isLog, None, 8)
+    assert info.success and info.nFree == 4
+    assert P[:4] == pytest.approx([0.8, 0.9, 1.8, 3000.0], rel=1e-3) and fval < 1e-9 * np.sum(y**2)
+    # the Richards and generalized logistic models are special cases and cannot reproduce this curve
+    for flag1 in (4, 1):
+        LB, UB, isLog, z0 = sp.subepidemicSearchSpace(1, y, flag1, 0)
+        assert sp.fitSubepidemicModel(context(y, flag1=flag1), z0, LB, UB, isLog, None, 4)[1] > 1e-4 * np.sum(y**2)

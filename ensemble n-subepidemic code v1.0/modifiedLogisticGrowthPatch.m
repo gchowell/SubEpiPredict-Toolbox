@@ -4,7 +4,14 @@ function dx=modifiedLogisticGrowthPatch(t,x,rs1,ps1,as1,Ks1,npatches,onset_thr,f
 %   This function neither reads nor changes any global activation state.
 %   Threshold decisions and event restarts belong to simulateSubepidemic.
 %   T and ONSET_THR remain in the interface, but do not determine activation.
-%   The six growth expressions are unchanged from the supplied toolbox.
+%   Five of the six growth expressions are those of the supplied toolbox.
+%
+%   Generalized Richards (flag1 = 2) is r*x^p*(1-(x/K)^a) since fit revision
+%   m4 (December 2026), as in GrowthPredict: the exponent a is on x/K. With
+%   p = 1 it is the Richards model (flag1 = 4), and with a = 1 the generalized
+%   logistic model (flag1 = 1). Until then it was r*x^p*(1-x/K)^a, with the
+%   exponent on the whole bracket: a different curve, which is not the Richards
+%   model at p = 1 and is complex for x > K with a fractional a.
 %
 %   Direct legacy nine-argument calls are intentionally rejected. Use
 %   simulateSubepidemic for a complete asynchronous trajectory, or supply an
@@ -32,8 +39,8 @@ for j=1:npatches
             dx(j)=rs1(j)*x(j).^ps1(j);
         case 1 % GLM
             dx(j)=(rs1(j)*x(j).^ps1(j))*(1-x(j)/Ks1(j));
-        case 2 % Generalized Richards (existing expression retained)
-            dx(j)=(rs1(j)*x(j).^ps1(j))*(1-x(j)/Ks1(j)).^as1(j);
+        case 2 % Generalized Richards
+            dx(j)=(rs1(j)*x(j).^ps1(j))*(1-(x(j)/Ks1(j)).^as1(j));
         case 3 % Logistic
             dx(j)=(rs1(j)*x(j))*(1-x(j)/Ks1(j));
         case 4 % Richards
