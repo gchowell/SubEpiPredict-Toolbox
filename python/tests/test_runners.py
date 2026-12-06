@@ -4,6 +4,7 @@ Small settings keep the runs short: the bundled U.S. COVID-19 deaths series,
 logistic sub-epidemics, least squares, few start points and bootstrap refits.
 """
 
+import csv
 import glob
 import os
 
@@ -157,7 +158,9 @@ def test_plot_rankings(fitted):
     assert set(plt.get_fignums()) == {99, 100} and len(plt.figure(100).axes) == 3
     names_, table = readtable(os.path.join(
         out, "AICc-topRanked-onsetfixed-0-flag1-3-method-0-dist-0-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv"))  # fmt: skip
-    assert names_ == ["i_th-ranked model", "AICc", "RelativeLikelihood"] and np.allclose(table, top)
+    assert names_ == ["i_th-ranked model", "AICc", "RelativeLikelihood", "neg2_log_likelihood", "complexity_penalty"]
+    np.testing.assert_allclose(table[:, :3], top)
+    np.testing.assert_allclose(table[:, 1], table[:, 3] + table[:, 4])
     assert len(files(out, "AICc_bests-*-dateini-04-20-20-*-topmodels-3.mat")) == 1
     # asking for more top models than the screen kept, or than were bootstrapped
     many = opts.replace(topmodelsx=500)
@@ -201,13 +204,45 @@ def test_forecast_scores_ranked_models_ensembles_and_baseline(fitted):
 
     tail = "-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv"
     head = "-onsetfixed-0-flag1-3-method-0-dist-0-horizon-5"
+    names_, saved = readtable(os.path.join(out, "performance-forecasting-byHorizon" + head + "-weight_type--1" + tail))
+    assert names_[7:] == ["baseline_window", "WIS_at_lead", "WIS_through_lead",
+        "absolute_error_at_lead", "MAE_through_lead", "squared_error_at_lead", "MSE_through_lead", "coverage95_pct_at_lead", "coverage95_pct_through_lead"]
+    np.testing.assert_array_equal(saved[:, 7], 7)
+    np.testing.assert_allclose(saved[:, :7], byHorizon)
+    for model in np.unique(saved[:, 0]):
+        group = saved[saved[:, 0] == model]
+        np.testing.assert_allclose(group[:, 9], group[:, 5])
+        np.testing.assert_allclose(group[:, 9], np.cumsum(group[:, 8]) / group[:, 1])
+        if model:
+            prefix = ("quantile-ranked(%d)" % model if model < 100 else
+                      "quantileTimes-Ensemble(%d)" % (model-100))
+            quantile_file = glob.glob(os.path.join(out, prefix + "-*.csv"))[0]
+            traj_prefix = "ranked(%d)" % model if model < 100 else "Ensemble(%d)" % (model-100)
+            headers, trajectory = readtable(glob.glob(os.path.join(out, traj_prefix + "-*horizon-5-*.csv"))[0])
+            forecast = trajectory[-len(group):]
+            point = forecast[:, headers.index("point_forecast")]
+            np.testing.assert_array_equal(point, forecast[:, headers.index("model_median")])
+            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 1)
+            error = forecast[:, headers.index("data")]-point
+            np.testing.assert_allclose(group[:, 2], np.cumsum(abs(error))/group[:, 1])
+            np.testing.assert_allclose(group[:, 3], np.cumsum(error**2)/group[:, 1])
+            _, quantile_rows = readtable(quantile_file)
+            np.testing.assert_allclose(forecast[:, headers.index("predictive_median")], quantile_rows[-len(group):, 11])
+            levels = np.array([.01,.025,.05,.10,.15,.20,.25,.30,.35,.40,.45,.50,
+                               .55,.60,.65,.70,.75,.80,.85,.90,.95,.975,.99])
+            err = later[:, None] - quantile_rows[-len(group):]
+            independent = 2*np.mean(np.maximum(levels*err,(levels-1)*err),axis=1)
+            np.testing.assert_allclose(group[:, 8], independent, rtol=1e-10, atol=1e-10)
+        for single, running in [(10, 11), (12, 13), (14, 15)]:
+            np.testing.assert_allclose(np.cumsum(group[:, single]) / group[:, 1], group[:, running])
     names_, table = readtable(os.path.join(out, "ranked(1)" + head + tail))
-    assert names_ == ["year", "month", "day", "data", "median", "LB", "UB"] and table.shape == (35, 7)
+    assert names_ == ["year", "month", "day", "data", "median", "LB", "UB",
+                      "predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"] and table.shape == (35, 11)
     assert table[0, :3].tolist() == [2020, 3, 22] and table[-1, :3].tolist() == [2020, 4, 25]
     assert np.allclose(table[:30, 3], data1[:, 1]) and np.allclose(table[30:, 3], later)
     assert np.all(table[:, 5] <= table[:, 6]) and np.all(table[:, 5] >= 0)  # limits below zero are set to 0
     names_, table = readtable(os.path.join(out, "Ensemble(3)" + head + "-weighttype--1" + tail))
-    assert table.shape == (35, 7) and np.allclose(table[30:, 3], later)
+    assert table.shape == (35, 11) and np.allclose(table[30:, 3], later)
     names_, q = readtable(os.path.join(out, "quantile-ranked(2)" + head + tail))
     assert names_[0] == "Q_0.010" and names_[-1] == "Q_0.990" and q.shape == (35, 23) and np.all(np.diff(q, axis=1) >= 0)
     assert readtable(os.path.join(out, "quantileTimes-Ensemble(2)" + head + "-weighttype--1" + tail))[1].shape == (35, 23)
@@ -233,8 +268,18 @@ def test_forecast_is_repeatable_and_weights_change_only_the_ensembles(fitted):
         _, e0, _, _ = sp.plotForecast_subepidemicFramework(AREA, DATE, 5, 0, **kw)
     assert np.array_equal(e0, ea)  # code 0 is code 1
     _, ew, _, _ = sp.plotForecast_subepidemicFramework(AREA, DATE, 5, 2, **kw)
-    _, e3, _, _ = sp.plotForecast_subepidemicFramework(AREA, DATE, 5, 3, **kw)
-    assert np.array_equal(ew, e3) and not np.array_equal(ew, e1)
+    _, e3, _, _ = sp.plotForecast_subepidemicFramework(AREA, DATE, 5, "softmax_calibration_wis", **kw)
+    assert not np.array_equal(ew, e1)
+    audit_path = files(out, "ensemble-weights(3)-*weighttype-3-*.csv")[0]
+    with open(audit_path, newline="") as handle:
+        audit = list(csv.DictReader(handle))
+    assert [row["member"] for row in audit] == ["1", "2", "3"]
+    assert all(row["weight_rule"] == "softmax_calibration_wis" and row["weight_code"] == "3" for row in audit)
+    scores = np.array([float(row["calibration_wis"]) for row in audit])
+    expected = np.exp(-scores / np.median(scores))
+    weights = [float(row["weight"]) for row in audit]
+    np.testing.assert_allclose(weights, expected / expected.sum())
+    assert not np.allclose(weights, (1/scores) / sum(1/scores))
     assert len(files(out, "Ensemble(2)-*-horizon-5-weighttype-2-*.csv")) == 1
     with pytest.raises(SubEpiPredictError) as e:
         sp.plotForecast_subepidemicFramework(AREA, DATE, 5, 7, **kw)
@@ -256,7 +301,7 @@ def test_forecast_without_scores_and_with_kept_curves(fitted):
     # without scores the name of the ranked forecast file has no horizon
     path = os.path.join(out, "ranked(1)-onsetfixed-0-flag1-3-method-0-dist-0-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv")
     names_, table = readtable(path)
-    assert table.shape == (37, 7) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
+    assert table.shape == (37, 11) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
     kept = files(out, "Forecast-modifiedLogisticPatch-*-forecastingperiod-7-rank-*.mat")
     assert len(kept) == 3
     saved = sp.load_mat(kept[0])
@@ -339,7 +384,7 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     )
     assert ranked.shape == (1, 7) and byHorizon.shape == (6, 7)
     names_, table = readtable(files(out, "ranked(1)-*-horizon-3-weekly-monkeypox-cases-USA-area-1-11-16-2022.csv")[0])
-    assert table.shape == (13, 7)
+    assert table.shape == (13, 11)
     dn = [sp.datenum(int(y), int(m), int(d)) for y, m, d in table[:, :3]]
     assert set(np.diff(dn).tolist()) == {7}
     plt.close("all")
@@ -352,7 +397,8 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     ranked, _, _, _ = sp.plotForecast_subepidemicFramework(options=opts, options_forecast=fopts, output_dir=out, verbose=False)
     assert ranked.shape == (0, 7)
     names_, table = readtable(files(out, "ranked(1)-*-yearly-copd-deaths-CHATHAM-area-1-12-31-2020.csv")[0])
-    assert names_ == ["year", "data", "median", "LB", "UB"] and table.shape == (24, 5)
+    assert names_ == ["year", "data", "median", "LB", "UB", "predictive_median", "model_median",
+                      "point_forecast", "point_score_uses_model_median"] and table.shape == (24, 9)
     assert table[:, 0].tolist() == list(range(1, 25)) and np.all(np.isnan(table[21:, 1]))
 
 

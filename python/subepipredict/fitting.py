@@ -781,6 +781,7 @@ def fittingModifiedLogisticFunctionPatchABC(
     onset_thrs2 = onset_thrs
 
     nzMax = npatches_fixed * 4 + 2
+    componentRows = []
     rankRows = []  # [nCandidate onset_thr AICc]
     paramRows = []
 
@@ -928,7 +929,8 @@ def fittingModifiedLogisticFunctionPatchABC(
             # Fit revision m3: AICc is the complete likelihood of the points after
             # the first one, whose fitted value is I0 whatever the parameters are.
             fvalAdjust = subepidemicAICcAdjustment(method1, ydata, I0, float(P[-2]), float(P[-1]))[0]
-            AICc = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust)[0]
+            AICc, fitTerm, penalty, *_ = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust)
+            componentRows.append([fitTerm, penalty])
 
             rankRows.append([nCandidate, onset_thr, AICc])
             row = np.zeros(nzMax)
@@ -964,6 +966,7 @@ def fittingModifiedLogisticFunctionPatchABC(
     RMSES = np.array(rankRows, dtype=float)
     PS = np.array(paramRows, dtype=float)
     index1 = np.lexsort((RMSES[:, 0], RMSES[:, 2]))  # sortrows(RMSES,[3 1])
+    rankingComponents = np.asarray(componentRows)[index1, :]
     RMSES = RMSES[index1, :]
     PS = PS[index1, :]
 
@@ -1028,6 +1031,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         factor1 = float(np.mean(ratios[index1, 0])) if np.any(index1) else math.nan
 
     screen = Struct(
+        rankingComponents=rankingComponents,
         thresholdDiagnostics=thresholdDiagnostics, thresholdDiagnosticsColumns=THRESHOLD_DIAGNOSTICS_COLUMNS,
         fitDiagnostics=fitDiagnostics, fitDiagnosticsColumns=FIT_DIAGNOSTICS_COLUMNS,
         candidateFitInfo=candidateFitInfo, candidatesTooLarge=candidatesTooLarge,
@@ -1052,7 +1056,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         save_mat(
             screen.file,
             dict(
-                RMSES=RMSES, PS=PS, npatches=npatches, onset_thr=onset_thr, P=P, AICc_best=AICc_best,
+                RMSES=RMSES, PS=PS, rankingComponents=rankingComponents, npatches=npatches, onset_thr=onset_thr, P=P, AICc_best=AICc_best,
                 relativelik_i=relativelik_i.reshape(-1, 1), timevect=timevect.reshape(-1, 1), I0=I0,
                 data=data.reshape(-1, 1), ydata=ydata.reshape(-1, 1), data1=data1,
                 bestfit=bestfit.reshape(-1, 1), thresholdDiagnostics=thresholdDiagnostics,

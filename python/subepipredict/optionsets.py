@@ -128,13 +128,13 @@ class ForecastOptions:
     ``forecastingperiod``  forecast horizon (time units ahead)
     ``weight_type1``       ensemble weights: -1 equal, 1 Akaike weights
                            (0 is the same, with a warning), 2 inverse WIS of
-                           the calibration period
+                           the calibration period, 3 softmax calibration WIS
     """
 
     getperformance: int = 1
     deletetempfiles: int = 1
     forecastingperiod: int = 4
-    weight_type1: int = -1
+    weight_type1: int | str = -1
 
     def replace(self, **changes):
         return dataclasses.replace(self, **changes)

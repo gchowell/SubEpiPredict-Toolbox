@@ -189,7 +189,9 @@ def test_ensemble_weights():
     with pytest.warns(SubEpiPredictWarning, match="WeightCodeZero"):
         assert np.allclose(sp.subepidemicEnsembleWeights(0, AICc), w)
     assert np.allclose(sp.subepidemicEnsembleWeights(2, AICc, [1.0, 2.0, 4.0]), np.array([4, 2, 1]) / 7)
-    assert np.allclose(sp.subepidemicEnsembleWeights(3, AICc, None, [1.0, 1.0, 2.0]), np.array([2, 2, 1]) / 5)
+    expected = np.exp(-np.array([1., 2., 4.]) / 2)
+    result = sp.subepidemicEnsembleWeights("softmax_calibration_wis", AICc, [1., 2., 4.], [99., 2., 1.])
+    np.testing.assert_allclose(result, expected / expected.sum())
     for args in ((5, AICc), (1, [1.0, np.inf]), (2, AICc, [1.0, 2.0]), (2, AICc, [1.0, 0.0, 2.0]), (3, AICc)):
         with pytest.raises(SubEpiPredictError) as e:
             sp.subepidemicEnsembleWeights(*args)

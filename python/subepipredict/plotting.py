@@ -438,6 +438,7 @@ def plotRankings_subepidemicFramework(
     # remove repeated rows
     RMSES, index1 = unique_rows(RMSES)
     PS = PS[index1, :]
+    relativelik_i = relativelik_i[index1]
 
     # The options can ask for more top models than the screen retained.
     if topmodelsx[-1] > RMSES.shape[0]:
@@ -522,7 +523,13 @@ def plotRankings_subepidemicFramework(
     # <============= Save file with top-ranked models' AICc and relative likelihood ================>
     # <=============================================================================================>
     performanceTop = np.column_stack([ranks, RMSES[idx, 2], relativelik_i[idx]])
-    writetable(names.csv("AICc-topRanked"), performanceTop, ["i_th-ranked model", "AICc", "RelativeLikelihood"])
+    # Historic screens contain totals only. Preserve those totals on re-export.
+    if "rankingComponents" in abc:
+        components = np.asarray(abc.rankingComponents).reshape(-1, 2)[index1][idx]
+    else:
+        components = np.full((len(idx), 2), np.nan)
+    writetable(names.csv("AICc-topRanked"), np.column_stack((performanceTop, components)),
+               ["i_th-ranked model", "AICc", "RelativeLikelihood", "neg2_log_likelihood", "complexity_penalty"])
 
     # List the toolbox's warnings of this run once more.
     if verbose:

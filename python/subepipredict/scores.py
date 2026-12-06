@@ -12,9 +12,11 @@ import math
 
 import numpy as np
 
+from .weight_rules import ensemble_weight_rule, relative_wis_weights
+
 from .errors import SubEpiPredictError, subepidemicWarning
 from .io import ALPHAQUANTILES
-from .utils import Struct, mat2str, quantile
+from .utils import Struct, quantile
 
 # central prediction intervals of the weighted interval score (COVID-19 Forecast Hub)
 WIS_ALPHAS = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
@@ -173,20 +175,15 @@ def computeQuantiles(data1, curvesforecasts2, forecastingperiod, weights2=None):
 # <============================================================================>
 
 
-def _wis_rows(y, curves, weights):
-    """WIS of each observation ``y[i]`` against row ``i`` of ``curves``."""
-    alphas = np.array(WIS_ALPHAS)
-    K = alphas.size
-    w0 = 1 / 2
-    probs = np.concatenate([alphas / 2, 1 - alphas / 2, [0.5]])
-    Q = _rowQuantile(curves, probs, weights)
-    Lt = _clip0(Q[:, :K])
-    Ut = _clip0(Q[:, K : 2 * K])
-    m = Q[:, 2 * K]
-    y = np.asarray(y, dtype=float).reshape(-1, 1)
-    IS = (Ut - Lt) + (2 / alphas) * (Lt - y) * (y < Lt) + (2 / alphas) * (y - Ut) * (y > Ut)
-    sum1 = np.sum((alphas / 2) * IS, axis=1)
-    return (1 / (K + 1 / 2)) * (w0 * np.abs(y[:, 0] - m) + sum1)
+def wis_from_quantiles(quantiles, observed, levels=ALPHAQUANTILES):
+    """Per-target WIS from the 23 issued quantiles, using twice the mean quantile loss."""
+    q = np.asarray(quantiles, dtype=float)
+    y = np.asarray(observed, dtype=float).reshape(-1, 1)
+    levels = np.asarray(levels, dtype=float).reshape(-1)
+    if levels.size != 23 or q.shape != (y.size, levels.size):
+        raise ValueError("Expected one row of 23 quantiles per observation.")
+    error = y - q
+    return 2 * np.mean((levels - (error < 0)) * error, axis=1)
 
 
 def computeWIS(data1, datalatest, curvesforecasts2, forecastingperiod, weights2=None):
@@ -212,20 +209,14 @@ def computeWIS(data1, datalatest, curvesforecasts2, forecastingperiod, weights2=
     forecastingperiod = int(forecastingperiod)
 
     # calibration period
-    datac = datalatest[:tf2, 1]
-    WISC = float(np.mean(_wis_rows(datac, curves[:tf2, :], weights2)))
-    quantilesc1 = _clip0(_rowQuantile(curves[:tf2, :], ALPHAQUANTILES, weights2))
-
-    # forecasting period
+    quantilesc1, quantilesf1, _ = computeQuantiles(data1, curves, forecastingperiod, weights2)
+    WISC = float(np.mean(wis_from_quantiles(quantilesc1, datalatest[:tf2, 1])))
     WISFS = np.zeros((0, 2))
-    quantilesf1 = np.zeros((forecastingperiod, len(ALPHAQUANTILES)))
     if forecastingperiod > 0:
-        rows = slice(tf2, tf2 + forecastingperiod)
-        dataf = datalatest[rows, 1]
-        WISF = _wis_rows(dataf, curves[rows, :], weights2)
-        horizons = np.arange(1, forecastingperiod + 1)
-        WISFS = np.column_stack([horizons, np.cumsum(WISF) / horizons])
-        quantilesf1 = _clip0(_rowQuantile(curves[rows, :], ALPHAQUANTILES, weights2))
+        observed = datalatest[tf2:tf2 + forecastingperiod, 1]
+        at_lead = wis_from_quantiles(quantilesf1, observed)
+        leads = np.arange(1, forecastingperiod + 1)
+        WISFS = np.column_stack((leads, np.cumsum(at_lead) / leads))
     return WISC, WISFS, quantilesc1, quantilesf1
 
 
@@ -390,42 +381,13 @@ def subepidemicBaselineForecast(y, horizon, window, nSamples=None):
 # <============================================================================>
 
 
-def _inverseScore(score, k, name, code):
-    try:
-        score = np.asarray(score, dtype=float).ravel()
-        ok = score.size == k
-    except (TypeError, ValueError):
-        ok = False
-    if not ok:
-        raise SubEpiPredictError(
-            "SubEpiPredict:EnsembleWeights",
-            "weight_type1 = %d needs one %s value per member model (%d)." % (code, name, k),
-        )
-    if not (np.all(np.isfinite(score)) and np.all(score > 0)):
-        raise SubEpiPredictError(
-            "SubEpiPredict:EnsembleWeights",
-            "weight_type1 = %d needs finite, positive %s values; received %s." % (code, name, mat2str(score, 6)),
-        )
-    return (1 / score) / np.sum(1 / score)
-
 
 def subepidemicEnsembleWeights(weight_type1, AICc, WISC=None, WISF=None):
-    """Weights of the member models of an ensemble.
+    """Member weights in the requested order. Codes 2 and 3 use calibration WIS.
 
-    Port of ``subepidemicEnsembleWeights.m``. ``AICc`` holds the AICc of the
-    member models; ``WISC`` and ``WISF`` their weighted interval scores
-    (calibration; earlier forecasts), read only for codes 2 and 3. The result
-    holds nonnegative weights that sum to 1.
-
-    ``weight_type1``: -1 equal weights; 1 Akaike weights,
-    ``exp(-(AICc - min(AICc))/2)`` normalized; 0 the same with a warning (it
-    used to be ``1/AICc``, which is not a weight); 2 proportional to
-    ``1/WISC``; 3 proportional to ``1/WISF``.
+    Accepts numeric codes or canonical rule names. WISF is a legacy argument.
     """
-    if not (_is_real_scalar(weight_type1) and weight_type1 in (-1, 0, 1, 2, 3)):
-        raise SubEpiPredictError(
-            "SubEpiPredict:EnsembleWeights", "weight_type1 must be -1, 0, 1, 2 or 3 (see options_forecast)."
-        )
+    weight_type1, _ = ensemble_weight_rule(weight_type1)
     try:
         AICc = np.asarray(AICc, dtype=float)
         ok = AICc.size > 0 and (AICc.ndim <= 1 or (AICc.ndim == 2 and 1 in AICc.shape))
@@ -450,10 +412,14 @@ def subepidemicEnsembleWeights(weight_type1, AICc, WISC=None, WISF=None):
             )
         relativeLikelihood = np.exp(-(AICc - np.min(AICc)) / 2)
         weights = relativeLikelihood / np.sum(relativeLikelihood)
-    elif weight_type1 == 2:
-        weights = _inverseScore(WISC, k, "WISC", 2)
     else:
-        weights = _inverseScore(WISF, k, "WISF", 3)
+        scores = np.asarray(WISC)
+        if (not np.issubdtype(scores.dtype, np.number) or np.iscomplexobj(scores)
+                or scores.size != k or scores.ndim > 2 or (scores.ndim == 2 and 1 not in scores.shape)
+                or not np.all(np.isfinite(scores)) or np.any(scores <= 0)):
+            raise SubEpiPredictError("SubEpiPredict:EnsembleWeights", "Each selected member needs a finite, positive calibration WIS.")
+        relative = relative_wis_weights(scores.astype(float).ravel(), weight_type1)
+        weights = relative / relative.sum()
     if not (np.all(np.isfinite(weights)) and np.all(weights >= 0) and abs(np.sum(weights) - 1) < 1e-12):
         raise SubEpiPredictError(
             "SubEpiPredict:EnsembleWeights",

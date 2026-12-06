@@ -39,7 +39,9 @@ Run_Fit_subepidemicFramework(areaColumn, origin);
     plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
 ```
 
-Run the fit on the first pass; the repository's `output/` folder ships empty. Once the current ranked fits exist, you can repeat the forecast call with a different horizon or weighting scheme. [Fit driver][fit-driver] · [Forecast driver][forecast-driver]
+Run the fit on the first pass; the repository's `output/` folder ships empty. Once the current ranked fits exist, you can repeat the forecast call with a different horizon or weighting scheme. [Fit driver][fit-driver] · The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
+
+[Forecast driver][forecast-driver]
 
 ### 3. Check the forecast
 
@@ -162,6 +164,12 @@ plot_nsubepidemic(1, [0.18 0.18 0.18], [0.98 0.98 0.98], [], ...
 
 ## Forecast evaluation
 
+Forecast trajectory CSVs include `predictive_median` (the issued 0.50 quantile after observation noise), `model_median` (before observation noise), and `point_forecast` (the value used for MAE, MSE and RMSE). The numeric flag `point_score_uses_model_median` is 1 for the model median and 0 for the predictive median. This toolbox uses the median of the noise-free trajectories for ranked models and the weighted median of the pooled noise-free trajectories for ensembles. To reproduce MAE and MSE through lead *h*, take the mean absolute and mean squared differences between `data` and `point_forecast` over forecast rows 1 through *h* after calibration.
+
+In the single-origin score table, `WIS_at_lead` scores the target at lead *h*. `WIS_through_lead` averages target scores from lead 1 through *h* for the same model and origin. Both use the 23 issued quantiles, including the median, after negative quantiles are set to zero. The table also reports absolute and squared error and 95% interval coverage for each target alongside their running means. Coverage is expressed as a percentage in the explicitly labeled columns.
+
+Run the median regression with `testPointForecastMedians` in the MATLAB code directory. Run the WIS regression with `testIssuedWIS` in the MATLAB code directory or `python -m pytest tests/test_issued_wis.py` in the Python directory.
+
 Each usable bootstrap parameter vector generates a model trajectory and 20 simulated observation series. The forecast CSV reports the median and central 95% interval of the simulated observations. MAE and mean squared error (MSE) use the median of the model trajectories. To reproduce the toolbox's point-error scores, use the trajectory median. WIS and interval coverage use the predictive distribution. [Scoring functions][performance]
 
 | Return from `plotForecast_subepidemicFramework` | Columns in order |
@@ -173,7 +181,7 @@ Each usable bootstrap parameter vector generates a model trajectory and 20 simul
 
 A `byHorizon` row with horizon `h` scores **leads 1 through h together**. For example, the four-day baseline MAE of 63.5 averages four errors. Lower MAE, MSE, and WIS are better. Relative WIS divides the model's WIS by the baseline WIS at the same horizon. Interpret the ratio only for a finite, positive baseline WIS. Coverage is the percentage of targets inside the nominal 95% interval. With four targets, one observation changes coverage by 25 percentage points.
 
-The daily baseline repeats the last seven observations' mean. The weekly and annual baselines repeat the last observation. Historical errors of the same rule supply lead-specific intervals. If history is too short for interval scores, the toolbox still reports baseline MAE and MSE. Set `U.baselineWindow` in `options_fit_settings.m` to change the averaging window. [Baseline calculation][baseline-code]
+The by-horizon score CSV records the effective averaging window in `baseline_window`. The daily baseline repeats the last seven observations' mean. The weekly and annual baselines repeat the last observation. Historical errors of the same rule supply lead-specific intervals. If history is too short for interval scores, the toolbox still reports baseline MAE and MSE. Set `U.baselineWindow` in `options_fit_settings.m` to change the averaging window. [Baseline calculation][baseline-code]
 
 ### Ensemble weights
 
@@ -185,7 +193,7 @@ The daily baseline repeats the last seven observations' mean. The weekly and ann
 | `1` | Akaike weights proportional to `exp(−(AICc_k − AICc_min)/2)` |
 | `2` | Inverse calibration WIS. Each calibration WIS must be finite and positive. |
 | `0` | Legacy code that returns the same weights as `1` and issues a warning |
-| `3` | The driver supplies calibration WIS to the earlier-forecast-score argument, giving the same weights as `2` in both single- and rolling-origin runs. |
+| `3` | Softmax of calibration WIS, scaled by its median. |
 
 [Forecast driver][forecast-driver] · [Weight calculations][weights]
 
@@ -384,3 +392,7 @@ SubEpiPredict is distributed under the [GNU General Public License v3.0](LICENSE
 [copd-options]: ensemble%20n-subepidemic%20code%20v1.0/examples/options_copd.m
 [examples]: ensemble%20n-subepidemic%20code%20v1.0/examples/README.md
 [copd-data]: ensemble%20n-subepidemic%20code%20v1.0/input/yearly-copd-deaths-CHATHAM-12-31-2020.txt
+
+## Interpreting AICc exports
+
+The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`. Their sum is AICc. The penalty is 2k + 2k(k+1)/(n_eff−k−1), where k counts estimated quantities and n_eff counts informative observations. Compare fits on the same response, observation rows and initial-condition convention. The ranking CSV includes both components for each candidate saved by this revision. When re-exporting an older screen, the stored AICc total and relative likelihood remain available. Refit to populate the two component columns.
