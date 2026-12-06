@@ -163,11 +163,8 @@ forecastingperiod=forecastingperiod_INP; %forecast horizon (number of data point
 % <====================== weighting scheme for ensemble model ============================>
 % <==============================================================================>
 
-weight_type1=weight_type1_INP; % -1= equally weighted from the top models, 0=based on AICc, 1= based on relative likelihood (Akaike weights), 2=based on WISC during calibration, 3=based on WISF during forecasting performance at previous time period (week)
+weight_type1=weight_type1_INP; % -1= equally weighted from the top models, 0=based on AICc, 1= based on relative likelihood (Akaike weights), 2=based on WISC during calibration, 3=softmax calibration WIS
 
-WISC_hash=zeros(length(topmodels1),1); % vector that saves the WISC based on calibration to be used with weight_type1=2
-
-WISF_hash=zeros(length(topmodels1),200); % vector that saves the WISF based on prior forecasting performance to be used with weight_type1=2
 
 
 % <=======================================================================================>

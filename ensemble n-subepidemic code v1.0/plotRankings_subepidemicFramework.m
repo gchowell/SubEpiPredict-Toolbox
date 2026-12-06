@@ -147,7 +147,10 @@ for run_id=-1
 
     
     % remove repeated rows
+    if ~exist('rankingComponents','var'), rankingComponents=nan(size(RMSES,1),2); end
     [RMSES,index1]=unique(RMSES,'rows','stable');
+    rankingComponents=rankingComponents(index1,:);
+    relativelik_i=relativelik_i(index1);
     PS=PS(index1,:);
 
     % Revision h: the screen can hold fewer models than topmodelsx.
@@ -384,8 +387,7 @@ save(strcat('./output/AICc_bests-modifiedLogisticPatch-ensem-npatchesfixed-',num
 
 performanceTop=[topmodelsx' RMSES(topmodelsx,3) relativelik_i(topmodelsx)];
 
-T = array2table(performanceTop);
-T.Properties.VariableNames(1:3) = {'i_th-ranked model','AICc','RelativeLikelihood'};
+T = subepidemicRankingTable(performanceTop,rankingComponents(topmodelsx,:));
 writetable(T,strcat('./output/AICc-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % Revision i: list the toolbox's warnings of this run once more (subepidemicWarningLog.m).

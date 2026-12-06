@@ -1,33 +1,27 @@
 
 
-function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf]=getensemblesubepidemics(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid)
+function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf pointForecast]=getensemblesubepidemicmodels(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid)
 
-load(strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat')
+load(strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat','RMSES','data1','DT');
 
 
 % remove any repeated rows
 % [npatches onset_thr AICc];
 
-[RMSES,index1]=unique(RMSES,'rows','stable');
-PS=PS(index1,:);
+RMSES=unique(RMSES,'rows','stable');
+timevect=data1(:,1);
 
 %RMSES(:,1) %npatches
 %RMSES(:,2) %onset_thr
 %RMSES(:,3) % AICc
 
 
-% Weights of the member models (subepidemicEnsembleWeights.m): -1 equal,
-% 0 and 1 Akaike weights, 2 inverse WISC, 3 inverse WISF. Code 0 used to be
-% (1/AICc)/sum(1/AICc), which is not a weight; it now gives Akaike weights and
-% warns. The scores are read only for the code that uses them.
-scoresC=[];
-scoresF=[];
-if weight_type1==2
-    scoresC=WISC_hash(topmodels1);
-elseif weight_type1==3
-    scoresF=WISF_hash(topmodels1);
-end
-weights1=subepidemicEnsembleWeights(weight_type1,RMSES(topmodels1,3),scoresC,scoresF);
+% Calibration WIS uses only the observations available at this origin.
+weight_type1 = ensembleWeightRule(weight_type1);
+calibrationWIS = NaN(size(topmodels1));
+if ~isempty(WISC_hash), calibrationWIS = WISC_hash(topmodels1); end
+aicc = RMSES(topmodels1,3);
+weights1 = subepidemicEnsembleWeights(weight_type1,aicc,calibrationWIS);
 
 % weight_type1
 % weights1
@@ -59,23 +53,27 @@ ensWeights2=[];  % one weight per column of ensCurves2
 'ensemble';
 topmodels1;
 
-for rank1=topmodels1
+for memberIndex=1:numel(topmodels1)
+    rank1=topmodels1(memberIndex);
 
     % Resetting the quantile array
     combinedQuantiles = [];
 
-    load(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rank1),'.mat'))
+    load(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rank1),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal');
 
     M1=length(curvesforecasts1(1,:));
 
     M2=length(curvesforecasts2(1,:));
 
-    if weights1(rank1)>0 && M1>0 && M2>0
+    if weights1(memberIndex)>0 && (M1==0 || M2==0)
+        error('SubEpiPredict:EnsembleEmpty','A positive-weight member has no forecast curves.');
+    end
+    if weights1(memberIndex)>0
         ensCurves1=[ensCurves1 curvesforecasts1];
-        ensWeights1=[ensWeights1 repmat(weights1(rank1)/M1,1,M1)];
+        ensWeights1=[ensWeights1 repmat(weights1(memberIndex)/M1,1,M1)];
 
         ensCurves2=[ensCurves2 curvesforecasts2];
-        ensWeights2=[ensWeights2 repmat(weights1(rank1)/M2,1,M2)];
+        ensWeights2=[ensWeights2 repmat(weights1(memberIndex)/M2,1,M2)];
     end
 
 end
@@ -107,6 +105,12 @@ UB1=(UB1>=0).*UB1;
 % store forecast curves
 forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
 
+modelMedian = subepidemicWeightedQuantile(curvesforecasts1,0.5,ensWeights1);
+pointForecast = [];
+if nargout >= 16 && getperformance && forecastingperiod>0
+    rows = size(data1,1)+(1:forecastingperiod);
+    pointForecast = modelMedian(rows);
+end
 [quantilesc,quantilesf]=computeQuantiles(data1,curvesforecasts2,forecastingperiod,ensWeights2);
 
 % Names for quantile forecast table
@@ -118,7 +122,16 @@ combinedQuantilesTable = array2table(combinedQuantiles, 'VariableNames', quantNa
 
 % Exporting the quantile forecasts
 writetable(combinedQuantilesTable,strcat('./output/quantileTimes-Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writeEnsembleWeights(strcat('./output/ensemble-weights(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),topmodels1,weight_type1,weights1,aicc,calibrationWIS);
 
+
+% Both the trajectory CSV and the optional plot use these dates.
+datenum1=datenum([str2num(caddate1(7:10)) str2num(caddate1(1:2)) str2num(caddate1(4:5))]);
+datevec1=datevec(datenum1+forecastingperiod*DT);
+wave=[datevecfirst1 datevec1(1:3)];
+datenum1=datenum(wave(1:3))+timelags*DT; % start of fall wave (reference date)
+datenumIni=datenum1;
+datenumEnd=datenum(wave(4:6));
 
 if printscreen1
 
@@ -135,14 +148,6 @@ if printscreen1
         ensemblePanelGrid=[ceil((topmodels1(end)-1)/3) 3];
     end
     subplot(ensemblePanelGrid(1),ensemblePanelGrid(2),topmodels1(end)-1)
-
-    datenum1=datenum([str2num(caddate1(7:10)) str2num(caddate1(1:2)) str2num(caddate1(4:5))]);
-
-    datevec1=datevec(datenum1+forecastingperiod*DT);
-
-
-    wave=[datevecfirst1 datevec1(1:3)];
-
 
     hold on
 
@@ -188,12 +193,6 @@ if printscreen1
 
     % plot dates in x axis
     'day=';
-    datenum1=datenum(wave(1:3))+timelags*DT; % start of fall wave (reference date)
-    datestr(datenum1);
-
-    datenumIni=datenum1;
-    datenumEnd=datenum(wave(4:6));
-
     dates1=datestr(datenumIni:DT:datenumEnd,'mm-dd');
 
     if DT==1
@@ -334,6 +333,7 @@ if getperformance
 
         T = array2table(forecastdata);
         T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+        T = addForecastMedians(T,modelMedian,true);
 
         writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
     else
@@ -375,6 +375,7 @@ else
 
     T = array2table(forecastdata);
     T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+    T = addForecastMedians(T,modelMedian,true);
 
     writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 

@@ -1,4 +1,4 @@
-function [quantilesc1,quantilesf1, alphaquantiles]=computeWIS(data1,curvesforecasts2,forecastingperiod,weights2)
+function [quantilesc1,quantilesf1, alphaquantiles]=computeQuantiles(data1,curvesforecasts2,forecastingperiod,weights2)
 
 % weights2 (optional, revision of 2026-11-24): one weight per column of
 % curvesforecasts2, for the ensembles (subepidemicWeightedQuantile.m).

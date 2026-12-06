@@ -181,16 +181,16 @@ printscreen1=1;  % print plots with the results
 
 
 if exist('weight_type1_pass','var')==1 & isempty(weight_type1_pass)==0
-    weight_type1=weight_type1_pass; % -1= equally weighted from the top models, 0=based on AICc, 1= based on relative likelihood (Akaike weights), 2=based on WISC during calibration, 3=based on WISF during forecasting performance at previous time period (week)
+    weight_type1=weight_type1_pass;
 
 else
-    weight_type1=weight_type1_INP; % -1= equally weighted from the top models, 0=based on AICc, 1= based on relative likelihood (Akaike weights), 2=based on WISC during calibration, 3=based on WISF during forecasting performance at previous time period (week)
+    weight_type1=weight_type1_INP;
 end
 
 
-WISC_hash=zeros(length(topmodels1),1); % vector that saves the WISC based on calibration to be used with weight_type1=2
+weight_type1=ensembleWeightRule(weight_type1);
+WISC_hash=NaN(length(topmodels1),1); % Calibration WIS for each rank.
 
-WISF_hash=zeros(length(topmodels1),200); % vector that saves the WISF based on prior forecasting performance to be used with weight_type1=2
 
 
 % <=================================================================================>
@@ -696,6 +696,7 @@ for run_id=-1
 
                 T = array2table(forecastdata);
                 T.Properties.VariableNames(1:5) = {'year','data','median','LB','UB'};
+                T = addForecastMedians(T,median(curvesforecasts1,2),true);
                 writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
@@ -706,6 +707,7 @@ for run_id=-1
 
                 T = array2table(forecastdata);
                 T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+                T = addForecastMedians(T,median(curvesforecasts1,2),true);
                 writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
             end
@@ -726,6 +728,7 @@ for run_id=-1
 
                 T = array2table(forecastdata);
                 T.Properties.VariableNames(1:5) = {'year','data','median','LB','UB'};
+                T = addForecastMedians(T,median(curvesforecasts1,2),true);
                 writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
@@ -742,6 +745,7 @@ for run_id=-1
 
                 T = array2table(forecastdata);
                 T.Properties.VariableNames(1:7) = {'year','month','day','data','median','LB','UB'};
+                T = addForecastMedians(T,median(curvesforecasts1,2),true);
                 writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
             end
 
@@ -755,13 +759,10 @@ for run_id=-1
 
         [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,curvesforecasts1,curvesforecasts2,forecastingperiod*getperformance);
 
-        [WISC,WISFS]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod*getperformance);
+        [WISC,WISFS,~,~,wisAtModel]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod*getperformance);
 
         WISC_hash(rankx,1)=WISC;  %save WISC for the model to be used to weight the models in the ensemble in function getensemblesubepidemics
 
-        if getperformance && forecastingperiod>0
-            WISF_hash(rankx,run_id+1)=WISFS(end,end);  %save WISF for the model to be used to weight the models in the ensemble in function getensemblesubepidemics
-        end
 
         % store metrics for calibration
         RMSECSS=[RMSECSS;[rankx outbreakx datenum(caddate1) RMSECS_model1(end,end)]];
@@ -785,7 +786,9 @@ for run_id=-1
             WISFSS=[WISFSS;[rankx outbreakx datenum(caddate1) WISFS(end,end)]];
 
             % every horizon, not only the last (revision i)
-            scoresByHorizon=[scoresByHorizon;[rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2)]]; %#ok<AGROW>
+            scoreRows = size(data1,1)+(1:forecastingperiod);
+            modelSteps = pointCoverageAtLead(quantilesf,datalatest2(scoreRows,2),median(curvesforecasts1(scoreRows,:),2));
+            scoresByHorizon=[scoresByHorizon;[rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2) wisAtModel modelSteps]]; %#ok<AGROW>
 
         end
 
@@ -799,11 +802,7 @@ for run_id=-1
 
         if rankx>1
 
-            if run_id==0
-                [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,WISC_hash,printscreen1,ensemblePanelGrid);
-            else
-                [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash(:,run_id),printscreen1,ensemblePanelGrid);
-            end
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid);
 
             quantilescs=[quantilescs;quantilesc];
 
@@ -832,7 +831,9 @@ for run_id=-1
                 WISFSS=[WISFSS;[100+rankx outbreakx datenum(caddate1) WISFS(end,end)]];
 
                 % every horizon, not only the last (revision i)
-                scoresByHorizon=[scoresByHorizon;[100+rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2)]]; %#ok<AGROW>
+                ensembleSteps = pointCoverageAtLead(quantilesf,datalatest2(size(data1,1)+(1:forecastingperiod),2),ensemblePoint);
+                wisAtEnsemble = wisFromQuantiles(quantilesf,datalatest2(size(data1,1)+(1:forecastingperiod),2),[0.01 0.025 0.05:0.05:0.95 0.975 0.99]);
+                scoresByHorizon=[scoresByHorizon;[100+rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2) wisAtEnsemble ensembleSteps]]; %#ok<AGROW>
             end
 
 
@@ -1015,8 +1016,10 @@ if getperformance
         [~,~,~,~,~,~,MSEFS_base,MAEFS_base,PIFS_base]=computeforecastperformance(data1,datalatest2,baselineCurves1,baselineCurves2,forecastingperiod);
 
         if all(isfinite(baseline.samples(:)))
-            [~,WISFS_base]=computeWIS(data1,datalatest2,baselineCurves2,forecastingperiod);
+            [~,WISFS_base,~,quantilesfBase,wisAtBase]=computeWIS(data1,datalatest2,baselineCurves2,forecastingperiod);
         else
+            wisAtBase=NaN(forecastingperiod,1);
+            quantilesfBase=NaN(forecastingperiod,23);
             % too few past errors for an interval: point scores only
             WISFS_base=[(1:forecastingperiod)' NaN(forecastingperiod,1)];
             PIFS_base(:,2)=NaN;
@@ -1027,14 +1030,23 @@ if getperformance
         end
 
         % model code 0 = baseline; then the ranked models, then the ensembles (100 + k)
-        scoresByHorizon=[[zeros(forecastingperiod,1) MAEFS_base(:,1) MAEFS_base(:,2) MSEFS_base(:,2) PIFS_base(:,2) WISFS_base(:,2)];scoresByHorizon];
+        baseSteps=pointCoverageAtLead(quantilesfBase,datalatest2(size(data1,1)+(1:forecastingperiod),2),baseline.point);
+        scoresByHorizon=[[zeros(forecastingperiod,1) MAEFS_base(:,1) MAEFS_base(:,2) MSEFS_base(:,2) PIFS_base(:,2) WISFS_base(:,2) wisAtBase baseSteps];scoresByHorizon];
         scoresByHorizon=sortrows(scoresByHorizon,[1 2]);
+        wisAtLead=scoresByHorizon(:,7);
+        absError=scoresByHorizon(:,8);
+        coverage=scoresByHorizon(:,9);
+        scoresByHorizon=scoresByHorizon(:,1:6);
 
         % WIS of each row relative to the baseline at the same horizon (below 1 = better than the baseline)
-        relativeWIS=scoresByHorizon(:,6)./WISFS_base(scoresByHorizon(:,2),2);
+        denominator = WISFS_base(scoresByHorizon(:,2),2);
+        denominator(denominator <= 0) = NaN;
+        relativeWIS = scoresByHorizon(:,6)./denominator;
 
         T = array2table([scoresByHorizon relativeWIS]);
         T.Properties.VariableNames(1:7) = {'model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS relative to baseline'};
+        T.baseline_window = repmat(baseline.window,height(T),1);
+        T = addLeadScoreColumns(T,[absError absError.^2 coverage wisAtLead],scoresByHorizon(:,3:6));
         writetable(T,strcat('./output/performance-forecasting-byHorizon-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
         % fourth output of the function: the table just written

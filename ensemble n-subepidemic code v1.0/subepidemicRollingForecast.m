@@ -115,6 +115,7 @@ end
 if isempty(forecastingperiod), forecastingperiod=forecastingperiod_INP; end
 if isempty(outbreakx), outbreakx=outbreakx_INP; end
 if isempty(weight_type1), weight_type1=weight_type1_INP; end
+weight_type1=ensembleWeightRule(weight_type1);
 if ~isscalar(outbreakx)
     error('SubEpiPredict:RollingInput','Give one area (outbreakx is a single column of the data file); run the function once per area.');
 end

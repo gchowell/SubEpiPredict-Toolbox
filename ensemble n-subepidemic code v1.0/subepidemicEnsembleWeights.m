@@ -2,17 +2,15 @@ function weights = subepidemicEnsembleWeights(weight_type1,AICc,WISC,WISF)
 %SUBEPIDEMICENSEMBLEWEIGHTS Weights of the member models of an ensemble.
 %   weights = subepidemicEnsembleWeights(weight_type1,AICc,WISC,WISF)
 %
-%   AICc holds the AICc of the member models, one per model. WISC and WISF
-%   hold their weighted interval scores (calibration; earlier forecasts) and
-%   are read only for codes 2 and 3; pass [] otherwise. The result is a
-%   column of nonnegative weights that sum to 1, one per member.
+%   WISC supplies the calibration WIS of each member in the selected order.
+%   The legacy WISF argument is ignored. A rule name can replace its code.
 %
 %   weight_type1
 %     -1  equal weights
 %      0  Akaike weights (see below)
 %      1  Akaike weights: exp(-(AICc - min(AICc))/2), normalized
 %      2  proportional to 1/WISC
-%      3  proportional to 1/WISF
+%      3  softmax of calibration WIS, scaled by median(WISC)
 %
 %   Code 0 used to be (1/AICc)/sum(1/AICc). That is not a weight. AICc is
 %   defined up to an additive constant, and for the count likelihoods it is
@@ -24,16 +22,12 @@ function weights = subepidemicEnsembleWeights(weight_type1,AICc,WISC,WISF)
 %   (SubEpiPredict:WeightCodeZero); use code 1 to get the same weights
 %   without the warning, or -1 for equal weights.
 %
-%   Scores of codes 2 and 3 must be finite and positive; anything else is an
-%   error, because 1/score would be infinite or would change sign.
+%   Codes 2 and 3 require finite, strictly positive calibration WIS.
 %
 %   See also getensemblesubepidemicmodels, options_forecast
 
-if ~(isnumeric(weight_type1) && isreal(weight_type1) && isscalar(weight_type1) && ...
-        any(weight_type1==[-1 0 1 2 3]))
-    error('SubEpiPredict:EnsembleWeights', ...
-        'weight_type1 must be -1, 0, 1, 2 or 3 (see options_forecast.m).');
-end
+if nargin < 3, WISC=[]; end
+weight_type1=ensembleWeightRule(weight_type1);
 if ~(isnumeric(AICc) && isreal(AICc) && isvector(AICc) && ~isempty(AICc) && all(isfinite(AICc(:))))
     error('SubEpiPredict:EnsembleWeights', ...
         'AICc must hold one finite value per member model.');
@@ -53,28 +47,17 @@ switch weight_type1
         end
         relativeLikelihood = exp(-(AICc-min(AICc))/2);
         weights = relativeLikelihood/sum(relativeLikelihood);
-    case 2
-        weights = localInverseScore(WISC,k,'WISC',2);
-    case 3
-        weights = localInverseScore(WISF,k,'WISF',3);
+    case {2,3}
+        if ~(isnumeric(WISC) && isreal(WISC) && isvector(WISC) && numel(WISC)==k ...
+                && all(isfinite(WISC(:))) && all(WISC(:)>0))
+            error('SubEpiPredict:EnsembleWeights','Each selected member needs a finite, positive calibration WIS.');
+        end
+        relative = relativeWisWeights(double(WISC(:)),weight_type1);
+        weights = relative/sum(relative);
 end
 
 if ~(all(isfinite(weights)) && all(weights>=0) && abs(sum(weights)-1)<1e-12)
     error('SubEpiPredict:EnsembleWeights', ...
         'The ensemble weights are not finite, nonnegative numbers that sum to 1.');
 end
-end
-
-% -----------------------------------------------------------------------------
-function weights = localInverseScore(score,k,name,code)
-if ~(isnumeric(score) && isreal(score) && numel(score)==k)
-    error('SubEpiPredict:EnsembleWeights', ...
-        'weight_type1 = %d needs one %s value per member model (%d).',code,name,k);
-end
-score = full(double(score(:)));
-if ~(all(isfinite(score)) && all(score>0))
-    error('SubEpiPredict:EnsembleWeights', ...
-        'weight_type1 = %d needs finite, positive %s values; received %s.',code,name,mat2str(score.',6));
-end
-weights = (1./score)/sum(1./score);
 end

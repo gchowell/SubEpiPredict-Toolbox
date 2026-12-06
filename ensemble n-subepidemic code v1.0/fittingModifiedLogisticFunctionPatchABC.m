@@ -157,6 +157,7 @@ end
 onset_thrs2=onset_thrs;
 
 RMSES=sparse(1000,3);
+rankingComponents=zeros(1000,2);
 
 PS=sparse(1000,npatches_fixed*4+2);
 
@@ -348,8 +349,9 @@ for npatches2=[npatchess]
         % the first one, whose fitted value is I0 whatever the parameters are
         % (getAICc.m, subepidemicAICcAdjustment.m).
         fvalAdjust=subepidemicAICcAdjustment(method1,ydata,I0,P(end-1),P(end));
-        AICc=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed,fvalAdjust);
+        [AICc,fitTerm,penalty]=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed,fvalAdjust);
 
+        rankingComponents(count1,:)=[fitTerm penalty];
         RMSES(count1,:)=[nCandidate onset_thr AICc];
         PS(count1,1:expectedDimension)=P;
         count1=count1+1;
@@ -386,6 +388,7 @@ RMSES=RMSES(1:count1-1,:);
 PS=PS(1:count1-1,:);
 
 [RMSES,index1]=sortrows(RMSES,[3 1]);
+rankingComponents=rankingComponents(index1,:);
 
 PS=PS(index1,:);
 

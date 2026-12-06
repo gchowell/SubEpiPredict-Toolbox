@@ -18,7 +18,8 @@ function [getperformance, deletetempfiles, forecastingperiod, weight_type1] = op
 %                                   -1: Equal weights over the top models
 %                                    0: Akaike weights, same as 1 (it used to be 1/AICc, which is not a weight)
 %                                    1: Akaike weights (relative likelihoods)
-%                                    2: WISC-based weights (Weighted Interval Score on calibration)
+%                                    2: inverse calibration WIS
+%                                    3: softmax calibration WIS
 %
 % Notes
 %   • Ensure the weighting scheme aligns with the set of top models retained by the fit.
@@ -51,4 +52,5 @@ weight_type1 = -1; % Type of weighting for the ensemble model:
 % -1 = Equal weighting from the top models.
 %  0 = Same as 1. It used to be 1/AICc, which is not a weight; the code now warns and uses Akaike weights.
 %  1 = Weighted ensemble based on relative likelihood (Akaike weights).
-%  2 = Weighted ensemble based on the Weighted Interval Score of the calibration period (WISC).
+%  2 = Inverse calibration WIS.
+%  3 = Softmax of calibration WIS, scaled by its median.
