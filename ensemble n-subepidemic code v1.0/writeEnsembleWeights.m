@@ -8,6 +8,6 @@ fprintf(fid,'member,weight_code,weight_rule,weight,aicc,calibration_wis\n');
 for k=1:numel(weights)
     if isnumeric(members), name = num2str(members(k)); else, name = char(members{k}); end
     fprintf(fid,'"%s",%d,%s,%.17g,%.17g,%.17g\n',strrep(name,'"','""'), ...
-        code,rule,weights(k),aicc(k),calibrationWIS(k));
+        code,rule,weights(k),full(aicc(k)),calibrationWIS(k));
 end
 end
