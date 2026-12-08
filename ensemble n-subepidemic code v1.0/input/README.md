@@ -21,7 +21,9 @@ Each file is a header-free numeric matrix: one row per regularly spaced observat
 | `cumulative-daily-coronavirus-cases-USA-<date>.txt` (Apr–May 2020 snapshots) | Available for case forecasts |
 | `cumulative-weekly-monkeypox-cases-USA-11-16-2022.txt`, `...-07-20-2023.txt` | `options_mpx.m`, `options_mpx1.m` |
 | `cumulative-yearly-monkeypox-cases-USA-11-16-2049.txt`, `...-07-20-2079.txt` | `options_yearly.m` (the weekly series relabeled to demonstrate `DT = 365`; the dates are placeholders) |
-| `daily-SARS-cases-Singapore-02-25-2003.txt` | `options_SARSsingapore2003.m` |
+| `daily-SARS-cases-Singapore-04-21-2003.txt` | Singapore SARS fitting snapshot, 56 days through April 21 |
+| `daily-SARS-cases-Singapore-05-05-2003.txt` | Singapore SARS full series and verification snapshot, 70 days through May 5 |
+| `daily-SARS-cases-Singapore-02-25-2003.txt` | Historical copy of the full series named by its start date. Use the May 5 file for forecasting. |
 | `daily-Ebola-cases-Congo-03-08-2023.txt` | `options_ebolaCongo1995.m` |
 | `daily-Ebola-cases-Uganda-11-12-2022.txt` | `options_ebolaUganda2022.m` |
 | `daily-video_UptownFunk-views-World-01-01-2020.txt`, `daily-video_Faded-views-World-01-01-2020.txt` | `options_videoYoutube*.m` |

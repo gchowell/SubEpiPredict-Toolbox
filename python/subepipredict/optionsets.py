@@ -221,8 +221,8 @@ def options_tutorial():
 def options_SARSsingapore2003():
     """``examples/options_SARSsingapore2003.m``: SARS cases, Singapore 2003 (daily, negative binomial)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="02-25-2003", cadregion="Singapore", caddisease="SARS",
-        datatype="cases", DT=1, datevecfirst1=[2003, 2, 25], datevecend1=[2003, 2, 25], smoothfactor1=1,
+        cumulative1=0, outbreakx=1, caddate1="05-05-2003", cadregion="Singapore", caddisease="SARS",
+        datatype="cases", DT=1, datevecfirst1=[2003, 2, 25], datevecend1=[2003, 5, 5], smoothfactor1=1,
         calibrationperiod1=70, method1=3, dist1=3, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip

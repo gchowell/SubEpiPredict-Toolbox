@@ -120,6 +120,18 @@ The `legacy` folder and `xticklabel_rotate.m` are not ported: nothing calls the 
 
 ## Options and settings
 
+Annual ranked and ensemble forecast CSVs use the calendar year as their target key. Both forecast-only and scored trajectory filenames include the horizon. Annual quantile CSVs include the calendar year after the quantile columns.
+
+For the Singapore SARS example, `sp.options_SARSsingapore2003()` fits the full 70 days through May 5, 2003. The four following days have no observations in the archive. To evaluate an earlier forecast against observed cases, fit through April 21 and verify April 22–25 (2, 1, 1 and 1).
+
+```python
+sars = sp.options_SARSsingapore2003()
+sp.Run_Fit_subepidemicFramework(1, "04-21-2003", options=sars)
+ranked, ensembles, baseline, by_horizon = sp.plotForecast_subepidemicFramework(
+    1, "04-21-2003", 4, -1, options=sars
+)
+```
+
 `sp.options()` returns the quick-start settings of `options.m` as an object; `sp.options_covid`, `options_tutorial`, `options_SARSsingapore2003`, `options_ebolaCongo1995`, `options_ebolaUganda2022`, `options_videoYoutube_Faded`, `options_videoYoutube_Uptown_Funk`, `options_mpx`, `options_measles_SC`, `options_acutelunginjury`, `options_covid_wastewater`, `options_wastewater`, `options_copd`, `options_diabetes` and `options_yearly` are the files of `examples/`, and `options_forecast_covid`, `options_forecast_ebola_uganda2022`, `options_forecast_wastewater` their forecast settings. The rules of `options.m` are applied whenever an object is made or changed: `dist1` follows `method1` for methods 1, 3, 4 and 5; `topmodelsx` is 1 with one sub-epidemic and at most `npatches_fixed` with `onset_fixed = 1`.
 
 `fit_settings` takes the settings of `options_fit_settings.m` as a dict (bounds, log scales, optimizer options, random seed, parallel use, report limits; `help(sp.subepidemicFitSettings)` lists them). Unknown names are an error.
@@ -149,7 +161,6 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 - **Negative zeros.** Interval limits below zero are set to 0, as in MATLAB, and written as `0` (never `-0`).
 - **`plot_nsubepidemic`.** The MATLAB function asks for an argument `q_pass` that does not exist for models 2, 3 and 4 and returns without a curve, and has no case for models 0 and 5. The port draws all six models.
 - **`plotReproductionNumber` with `method1 = 6`.** The MATLAB script takes the noise scale from the column of `alpha`, which is 0 for least absolute deviations, so its forecast curves carry no noise. The port uses the Laplace scale saved with the fit, as the forecast function does.
-- **Ensemble files of yearly data.** The dates are stepped by 365 days from the first one for exactly as many rows as the forecast has, so the table cannot fail on a leap-day mismatch.
 - **Messages.** Texts that say `options.m` or `options_fit_settings.m` in MATLAB say "the options" or "the fit settings". The screen prints one line per fitted candidate.
 - **Data files.** A file that is not a numeric matrix stops with `SubEpiPredict:DataFileNotNumeric`. Two bundled files begin with a column of dates written as text (`weekly-measles-cases-SC-02-13-2026.txt`, `weekly-coronavirus-wastewater-USA-12-03-2022.txt`), so `options_measles_SC` and `options_covid_wastewater` do not run until that column is removed.
 

@@ -38,7 +38,7 @@ cumulative1=0; % flag to indicate if the data file contains cumulative incidence
 
 outbreakx=1;  % identifier for the spatial area/group of interest
 
-caddate1='02-25-2003';  % string indicating the data file date stamp in format: mm-dd-yyyy
+caddate1='05-05-2003';  % string indicating the data file date stamp in format: mm-dd-yyyy
 
 cadregion='Singapore'; % string indicating the geographic region of the time series contained in the file (e.g., Georgia, USA, World, Asia, Africa, etc.)
 
@@ -58,7 +58,7 @@ end
 
 datevecfirst1=[2003 02 25]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
 
-datevecend1=[2003 02 25]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
+datevecend1=[2003 05 05]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
 
 % <============================================================================>
 % <============================Adjustments to data =================================>

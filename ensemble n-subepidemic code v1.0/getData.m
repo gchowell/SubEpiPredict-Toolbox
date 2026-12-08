@@ -1,5 +1,10 @@
-function data2=getData(cumulative1,cadtemporal,caddisease,datatype,cadregion,DT,datevecfirst1,datevecend1,date1,outbreak1,forecastingperiod)
+function data2=getData(cumulative1,cadtemporal,caddisease,datatype,cadregion,DT,datevecfirst1,datevecend1,date1,outbreak1,forecastingperiod,allowNoFollowup)
+% An optional true allowNoFollowup returns [] if the file contains no target.
+% A partial horizon still raises ForecastTooLong. Daily and weekly lookups use the
+% first target date; annual lookups use the year immediately preceding the targets.
 
+
+if nargin < 12, allowNoFollowup = false; end
 if forecastingperiod==0
     data2=NaN;
 else
@@ -11,6 +16,11 @@ else
 
     data=load(filename1);
 
+    % A verification file can be published after its last observation.
+    if size(data,1) > subepidemicSnapshotRows(datevecfirst1,DT,datevecend1)
+        subepidemicSnapshotRows(datevecfirst1,DT,datevecend1,size(data,1));
+    end
+
     dataprov=data';
 
     data1=dataprov(outbreak1,:)';
@@ -20,33 +30,22 @@ else
     end
 
     if DT==365
-
-        years1=datevecfirst1(1):1:date1(1);
-
-        if length(data1)<length(years1)+forecastingperiod
-            error('Forecasting period is too long and cannot be evaluated with the available data.')
-        else
-            data2=data1(length(years1)+1:1:length(years1)+forecastingperiod);
+        first = date1(1) - datevecfirst1(1) + 2;
+        if first < 2
+            error('SubEpiPredict:TargetDate','The origin precedes the first observation.');
         end
-
-        %data2=data1(length(years1)+1:1:length(years1)+forecastingperiod);
-
     else
-
-        datenum1=datenum(datevecfirst1):DT:datenum(date1);
-
-        index1=length(datenum1):1:length(datenum1)+forecastingperiod-1;
-
-        index1;
-        length(data1);
-
-        if index1(end)>length(data1)
-            error('Forecasting period is too long and cannot be evaluated with the available data.')
-        else
-            data2=data1(index1);
+        offset = datenum(date1) - datenum(datevecfirst1);
+        if offset < 0 || mod(offset,DT) ~= 0
+            error('SubEpiPredict:TargetDate','The first forecast date is outside the observation grid.');
         end
-
-        %data2=data1(length(datenum1):1:length(datenum1)+forecastingperiod-1);
-
+        first = offset/DT + 1;
+    end
+    if allowNoFollowup && first > numel(data1)
+        data2 = [];
+    elseif first + forecastingperiod - 1 > numel(data1)
+        error('SubEpiPredict:ForecastTooLong','Forecasting period is too long and cannot be evaluated with the available data.');
+    else
+        data2 = data1(first:first+forecastingperiod-1);
     end
 end

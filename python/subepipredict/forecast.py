@@ -21,10 +21,12 @@ from .figures import (
     GetAdjustedFontSize,
     date_ticks,
     plot_curves,
-    series_dates,
     subepidemicPanelGrid,
 )
-from .io import QUANT_NAMES_RANKED, OutputNames, getData, load_mat, save_mat, scalar, vector, writetable
+from .io import (
+    QUANT_NAMES_RANKED, OutputNames, forecast_dates, getData, load_mat, save_mat, scalar, snapshot_rows, vector,
+    writetable,
+)
 from .model import subepidemicSimulateRefit
 from .noise import AddPoissonError
 from .optionsets import options as default_options
@@ -46,7 +48,7 @@ from .utils import cadtemporal_of, datenum, datevec, num2ordinal, num2str, quant
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
 MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"]
-FORECAST_NAMES = ["year", "month", "day", "data", "median", "LB", "UB"] + MEDIAN_COLUMNS
+FORECAST_VALUE_NAMES = ["data", "median", "LB", "UB"] + MEDIAN_COLUMNS
 
 
 # <============================================================================>
@@ -210,13 +212,34 @@ def _doubling_summary(curves1, DT, M, weights=None):
     return seq, param_doubling
 
 
-def _forecast_table(datevecfirst1, timelags, DT, observed, median, LB1, UB1, model_median):
-    """Dated forecast rows with prediction limits and both point-median conventions."""
-    n = len(median)
-    dn = series_dates(datevecfirst1, timelags, DT, n)
-    ymd = np.array([datevec(v) for v in dn], dtype=float)
-    return np.column_stack([ymd, observed, median, LB1, UB1, np.maximum(median, 0),
-                            model_median, model_median, np.ones(n)])
+def _forecast_observations(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
+                           datevecfirst1, datevecend1, dates, nfit, area, input_dir):
+    if snapshot_rows(datevecfirst1, datenum(datevecend1), DT) <= snapshot_rows(datevecfirst1, dates[nfit - 1], DT):
+        return np.empty(0)
+    # getData takes the preceding year for annual data and the first target for daily/weekly data.
+    lookup_date = datevec(dates[nfit - 1 if DT == 365 else nfit])
+    return getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
+                   datevecfirst1, datevecend1, lookup_date, area, len(dates) - nfit, input_dir, allow_no_followup=True)
+
+
+def _write_forecast_table(path, DT, dates, observed, median, lower, upper, model_median):
+    date_columns = np.array([datevec(day) for day in dates])
+    date_names = ["year", "month", "day"]
+    if DT == 365:
+        date_columns = date_columns[:, :1]
+        date_names = ["year"]
+    values = np.column_stack([date_columns, observed, median, lower, upper, np.maximum(median, 0),
+                              model_median, model_median, np.ones(len(dates))])
+    writetable(path, values, date_names + FORECAST_VALUE_NAMES)
+
+
+def _write_forecast_quantiles(path, DT, dates, calibration, forecast):
+    values = np.vstack([calibration, forecast])
+    columns = QUANT_NAMES_RANKED
+    if DT == 365:
+        values = np.column_stack([values, [datevec(day)[0] for day in dates]])
+        columns = columns + ["year"]
+    writetable(path, values, columns)
 
 
 def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs):
@@ -250,7 +273,7 @@ def getensemblesubepidemicmodels(
     cumulative1, cadfilename1, datevecfirst1, npatches_fixed, onset_fixed, smoothfactor1, outbreakx, cadregion,
     caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1, forecastingperiod,
     getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
-    input_dir="./input", output_dir="./output", return_point_median=False,
+    input_dir="./input", output_dir="./output", return_point_median=False, verified_observations=None,
 ):  # fmt: skip
     """Ensemble forecast of the top-ranked models ``topmodels1`` and its scores.
 
@@ -326,6 +349,14 @@ def getensemblesubepidemicmodels(
             ens2.append(curvesforecasts2)
             w2.append(np.full(M2, weights1[position] / M2))
 
+    nfit = len(data1)
+    dates = forecast_dates(datevecfirst1, timelags, DT, nfit, forecastingperiod, caddate1)
+    if getperformance and forecastingperiod:
+        data2 = verified_observations
+        if data2 is None:
+            data2 = _forecast_observations(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
+                                           datevecfirst1, datevecend1, dates, nfit, outbreakx, input_dir)
+        getperformance = bool(data2.size)
     if not ens1 or not ens2:
         raise SubEpiPredictError(
             "SubEpiPredict:EnsembleEmpty",
@@ -359,9 +390,9 @@ def getensemblesubepidemicmodels(
         names.csv("ensemble-weights(%s)" % num2str(last), forecastingperiod, weight_type1, "weighttype"),
         topmodels1, weight_type1, weights1, aicc, calibration_wis,
     )
-    writetable(
+    _write_forecast_quantiles(
         names.csv("quantileTimes-Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1, "weighttype"),
-        np.vstack([quantilesc, quantilesf]), QUANT_NAMES_RANKED,
+        DT, dates, quantilesc, quantilesf,
     )  # fmt: skip
 
     ax = None
@@ -400,14 +431,8 @@ def getensemblesubepidemicmodels(
     nan = np.nan
     empty = np.zeros((0, 2))
     if getperformance:
-        # most recent data
-        datenum1 = datenum(caddate1)
-        if DT != 365:
-            datenum1 = datenum1 + DT
         horizonScored = int(forecastingperiod * getperformance)
         if horizonScored > 0:
-            data2 = getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datevecfirst1,
-                            datevecend1, datevec(datenum1), outbreakx, horizonScored, input_dir)  # fmt: skip
             times2 = data1[-1, 0] + 1 + np.arange(horizonScored)
             if ax is not None:
                 ax.plot(times2, data2, "ro", markerfacecolor="none", markeredgewidth=1.5)
@@ -419,8 +444,6 @@ def getensemblesubepidemicmodels(
         # <=============================================================================================>
         # <============================== Save file with forecast ======================================>
         # <=============================================================================================>
-        writetable(forecastFile, _forecast_table(datevecfirst1, timelags, DT, observed, ensMedian, LB1, UB1, model_median),
-                   FORECAST_NAMES)  # fmt: skip
 
         # compute performance metrics
         (RMSECS, MSECS, MAECS, PICS, MISCS, RMSEFS, MSEFS, MAEFS, PIFS, MISFS) = computeforecastperformance(
@@ -431,9 +454,8 @@ def getensemblesubepidemicmodels(
         RMSECS = MSECS = MAECS = PICS = MISCS = WISC = nan
         RMSEFS = MSEFS = MAEFS = PIFS = MISFS = WISFS = empty
         observed = np.concatenate([data1[:, 1], np.full(int(forecastingperiod), np.nan)])
-        writetable(forecastFile, _forecast_table(datevecfirst1, timelags, DT, observed, ensMedian, LB1, UB1, model_median),
-                   FORECAST_NAMES)  # fmt: skip
 
+    _write_forecast_table(forecastFile, DT, dates, observed, ensMedian, LB1, UB1, model_median)
     result = (RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS, PIFS, MISFS, WISFS, forecast1,
             quantilesc, quantilesf)  # fmt: skip
     if return_point_median:
@@ -594,8 +616,8 @@ def plotForecast_subepidemicFramework(
     relativelik_rank1 = []
     datalatest2 = None
     data1 = None
+    data2 = None
     scored = getperformance == 1 and forecastingperiod > 0
-    dnum = datenum(caddate1)
 
     if printscreen1:
         import matplotlib.pyplot as plt
@@ -614,6 +636,16 @@ def plotForecast_subepidemicFramework(
         Phatss = S.Phatss
         data1 = S.data1
         timelags = S.timelags
+        nfit = len(data1)
+        dates = forecast_dates(datevecfirst1, timelags, DT, nfit, forecastingperiod, caddate1)
+        if cc1 == 1 and scored:
+            data2 = _forecast_observations(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
+                                           datevecfirst1, datevecend1, dates, nfit, S.outbreak1, input_dir)
+            if not data2.size:
+                subepidemicWarning("SubEpiPredict:NoForecastObservations",
+                                   "The verification snapshot ends before the first target. Issuing the forecast without scores.")
+                getperformance = 0
+                scored = False
         rank1 = S.rank1
         outbreak1 = S.outbreak1
         factor1 = S.factor1
@@ -678,8 +710,8 @@ def plotForecast_subepidemicFramework(
         quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod)
 
         # Exporting the quantile forecasts
-        writetable(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
-                   np.vstack([quantilesc, quantilesf]), QUANT_NAMES_RANKED)  # fmt: skip
+        _write_forecast_quantiles(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
+                                  DT, dates, quantilesc, quantilesf)
 
         # compute doubling times
         seq_doublingtimes, param_doubling = _doubling_summary(curvesforecasts1, DT, M)
@@ -733,36 +765,18 @@ def plotForecast_subepidemicFramework(
         # <=========================================================================================>
         # <================================ Load forecast period data ==============================>
         # <=========================================================================================>
-        datenum1 = dnum
-        if DT != 365:
-            datenum1 = datenum1 + DT
-
-        nRows = data1.shape[0] + forecastingperiod
         if scored:
-            data2 = getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datevecfirst1,
-                            datevecend1, datevec(datenum1), outbreak1, forecastingperiod, input_dir)  # fmt: skip
             times2 = data1[-1, 0] + 1 + np.arange(forecastingperiod)
             if ax11 is not None:
                 ax11.plot(times2, data2, "ro", markerfacecolor="none", markeredgewidth=1.5)
             observed = np.concatenate([data1[:, 1], data2])
             datalatest2 = np.vstack([data1, np.column_stack([times2, data2])])
-            rankedFile = names.csv("ranked(%s)" % num2str(rank1), forecastingperiod)
         else:
             observed = np.concatenate([data1[:, 1], np.full(forecastingperiod, np.nan)])
             datalatest2 = data1
-            rankedFile = names.csv("ranked(%s)" % num2str(rank1))
 
-        # <=============================================================================================>
-        # <============================== Save file with forecast ======================================>
-        # <=============================================================================================>
-        if DT == 365:
-            writetable(rankedFile,
-                       np.column_stack([np.arange(1, nRows + 1), observed, median2, LB1, UB1,
-                                        np.maximum(median2, 0), model_median, model_median, np.ones(nRows)]),
-                       ["year", "data", "median", "LB", "UB"] + MEDIAN_COLUMNS)  # fmt: skip
-        else:
-            writetable(rankedFile, _forecast_table(datevecfirst1, timelags, DT, observed, median2, LB1, UB1, model_median),
-                       FORECAST_NAMES)  # fmt: skip
+        rankedFile = names.csv("ranked(%s)" % num2str(rank1), forecastingperiod)
+        _write_forecast_table(rankedFile, DT, dates, observed, median2, LB1, UB1, model_median)
 
         # <=============================================================================================>
         # <================================== Performance metrics ======================================>
@@ -777,7 +791,7 @@ def plotForecast_subepidemicFramework(
         # WISC of the model, for the weights of the ensemble (weight_type1 = 2)
         WISC_hash[rankx - 1] = WISC
 
-        key = [rankx, outbreakx, dnum]
+        key = [rankx, outbreakx, dates[nfit - 1]]
         RMSECSS.append(key + [RMSECS_model1])
         MSECSS.append(key + [MSECS_model1])
         MAECSS.append(key + [MAECS_model1])
@@ -812,9 +826,10 @@ def plotForecast_subepidemicFramework(
                 cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1,
                 list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, None,
                 printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir, return_point_median=True,
+                verified_observations=data2,
             )  # fmt: skip
 
-            key = [100 + rankx, outbreakx, dnum]
+            key = [100 + rankx, outbreakx, dates[nfit - 1]]
             RMSECSS.append(key + [RMSECS_model1])
             MSECSS.append(key + [MSECS_model1])
             MAECSS.append(key + [MAECS_model1])

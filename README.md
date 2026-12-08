@@ -93,7 +93,14 @@ For cumulative data, the fitter uses `[C(1); diff(C)]`. If the first total inclu
 | Issue a forecast | `0` | Supply the fitting snapshot. The forecast CSV contains predictions, with `NaN` for future observations. Forecast-score arrays are empty. |
 | Score a historical forecast | `1` | Also supply a later snapshot covering the full horizon, with the same first date and columns. Before fitting, set `datevecend1` in `options.m` to the date in that file's name. The toolbox exports predictions and scores. |
 
-With these settings in place, call `Run_Fit_subepidemicFramework()` and then `plotForecast_subepidemicFramework()`. A vector of columns can be passed to the fit driver to fit each series independently. Forecast one column at a time. If you change the evaluation snapshot date after fitting, rerun the fit so the saved ranks carry the new date.
+With these settings in place, call `Run_Fit_subepidemicFramework()` and then `plotForecast_subepidemicFramework()`. A vector of columns can be passed to the fit driver to fit each series independently. Forecast one column at a time. You can select a later verification snapshot after fitting by updating `datevecend1`. The forecast driver checks the row count against the snapshot date, accounting for rows trimmed before fitting. Weekly reporting stamps can fall between the final observation and the next weekly target. If the verification snapshot contains no future targets, the driver issues predictions with missing observations and empty forecast scores. If it covers only part of the requested horizon, shorten the horizon for scoring or use `getperformance = 0` to issue the full horizon.
+
+**Singapore SARS example.** Use the settings in `examples/options_SARSsingapore2003.m` as the active `options.m`. The series starts February 25, 2003. The full 70-day fit ends May 5 and gives an unscored forecast for May 6–9. To score a four-day forecast, use the included 56-day April 21 snapshot. The May 5 file supplies the April 22–25 counts of 2, 1, 1 and 1.
+
+```matlab
+Run_Fit_subepidemicFramework(1,'04-21-2003');
+[ranked, ensembles, baseline, byHorizon] = plotForecast_subepidemicFramework(1,'04-21-2003',4,-1);
+```
 
 **Example using annual data.** The repository includes 21 annual COPD death counts for CHATHAM, 2000–2020. The matching settings use `DT = 365`, `outbreakx = 1`, and `cumulative1 = 0`. To try this example in a working copy, use the contents of `examples/options_copd.m` as `options.m` and set `getperformance = 0` in `options_forecast.m` to forecast beyond 2020. The drivers read the active files named `options.m` and `options_forecast.m`. Settings for the other bundled datasets are in the code folder's [examples][examples] folder. [COPD settings][copd-options] · [Annual data][copd-data]
 
@@ -265,9 +272,11 @@ Look in the code folder's `output/`. In the patterns below, `k` is the rank of a
 | Performance across origins | `rolling-forecast-scores-*.csv`, `rolling-forecast-summary-*.csv` | Rolling forecast |
 | Sequential doubling times and effective reproduction number | `doublingTimes-*.csv`, `Rt-ranked(k)-*.csv` | Fit or forecast plotter for doubling times, `plotReproductionNumber` for reproduction numbers |
 
-The point-forecast and quantile CSVs contain calibration rows followed by forecast rows. Their last `horizon` rows are the forecasts. Align the quantile files with the corresponding point-forecast file by row. Daily and weekly point-forecast files include calendar dates. For annual data, the ranked file's `year` column is a sequential index. In particular, the first forecast row after a fit through 2020 represents 2021.
+The point-forecast and quantile CSVs contain calibration rows followed by forecast rows. Their last `horizon` rows are the forecasts. Daily and weekly point-forecast files include calendar dates. For annual data, ranked and ensemble trajectories use the calendar `year` as the target key. Annual quantile files also include `year` after the quantile columns. A four-year forecast following 2020 has target years 2021–2024. Forecasts can be joined directly to an annual verification CSV with columns `year,data`.
 
-With `getperformance = 0`, the ranked point-forecast filename omits the horizon. Save a copy before forecasting the same series at another horizon. The ranked quantile filename includes the horizon in both modes.
+Ranked and ensemble trajectory filenames include the origin and horizon in both forecast-only and scored runs. Two- and four-step forecasts from the same origin can be kept in one output folder. To update an older CSV with a sequential year or a horizon-free filename, run the forecast driver again on the saved fit.
+
+Doubling times are measured from the first cumulative count in the fitted window. The toolbox records the first crossing of each doubling threshold (2, 4, 8, … times the starting count), interpolating linearly between observations. An exact doubling at the last observation counts. A plateau is dated at its first observation at the threshold. A zero starting count yields no relative doubling time.
 
 <details>
 <summary>Saved arrays and the effective reproduction number</summary>

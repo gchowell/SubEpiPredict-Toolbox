@@ -14,6 +14,7 @@ with 15 significant digits.
 
 from __future__ import annotations
 
+from calendar import monthrange
 import json
 import os
 
@@ -27,6 +28,8 @@ from .utils import (
     cadtemporal_of,
     data_file_name,
     datenum,
+    datestr,
+    datevec,
     load_matrix,
     num2str,
     resolve_input_file,
@@ -59,45 +62,73 @@ def load_area_series(filename, outbreak1, cumulative1, input_dir="./input"):
     return data1, ncols
 
 
+def snapshot_rows(first_date, stamp, DT):
+    """Number of observations through a snapshot date on the series calendar."""
+    if DT == 365:
+        return datevec(stamp)[0] - int(first_date[0]) + 1
+    return (stamp - datenum(first_date)) // DT + 1
+
+
+def check_snapshot(first_date, stamp, DT, rows):
+    expected = snapshot_rows(first_date, stamp, DT)
+    if rows != expected:
+        raise SubEpiPredictError(
+            "SubEpiPredict:SnapshotDateMismatch",
+            "Snapshot %s contains %d rows, but its date and the series start %s imply %d. "
+            "Check the first date and use a snapshot containing observations through the declared origin."
+            % (datestr(stamp), rows, datestr(datenum(first_date)), expected),
+        )
+
+
+def forecast_dates(first_date, timelags, DT, nfit, horizon, snapshot):
+    """Calendar dates of the retained fit and forecast, including trimmed leading rows in the offset."""
+    check_snapshot(first_date, datenum(snapshot), DT, timelags + nfit)
+    indices = timelags + np.arange(nfit + horizon)
+    if DT == 365:
+        year, month, day = map(int, first_date[:3])
+        return np.array([datenum(year + i, month, min(day, monthrange(year + i, month)[1])) for i in indices])
+    return datenum(first_date) + DT * indices
+
+
 def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datevecfirst1, datevecend1, date1,
-            outbreak1, forecastingperiod, input_dir="./input"):  # fmt: skip
+            outbreak1, forecastingperiod, input_dir="./input", allow_no_followup=False):  # fmt: skip
     """Observations of the forecast period from the most recent data file.
 
     Port of ``getData.m``. The file is the one dated ``datevecend1``. For
     daily and weekly data the result holds the ``forecastingperiod`` values
     that start at the date ``date1`` (``[yyyy, mm, dd]``, the first forecast
     date); for yearly data, the values after the year ``date1[0]``. With
-    ``forecastingperiod = 0`` the result is NaN.
+    ``forecastingperiod = 0`` the result is NaN. If ``allow_no_followup`` is true
+    and no target is available, return an empty array. A partially available horizon raises.
     """
     if forecastingperiod == 0:
         return np.nan
     filename1 = data_file_name(
-        cumulative1, cadtemporal, caddisease, datatype, cadregion, _datestr(datenum(datevecend1))
+        cumulative1, cadtemporal, caddisease, datatype, cadregion, datestr(datenum(datevecend1))
     )
     data1, _ = load_area_series(filename1, outbreak1, cumulative1, input_dir)
+    stamp = datenum(datevecend1)
+    # Publication can lag the last observation (e.g. weekly surveillance archives).
+    if data1.size > snapshot_rows(datevecfirst1, stamp, DT):
+        check_snapshot(datevecfirst1, stamp, DT, data1.size)
     forecastingperiod = int(forecastingperiod)
     if DT == 365:
-        nyears = int(date1[0]) - int(datevecfirst1[0]) + 1
-        if data1.size < nyears + forecastingperiod:
-            raise SubEpiPredictError(
-                "SubEpiPredict:ForecastTooLong",
-                "Forecasting period is too long and cannot be evaluated with the available data.",
-            )
-        return data1[nyears : nyears + forecastingperiod].copy()
-    npoints = len(range(datenum(datevecfirst1), datenum(date1) + 1, int(DT)))
-    first = npoints - 1  # zero-based index of the date date1
+        first = int(date1[0]) - int(datevecfirst1[0]) + 1
+        if first < 1:
+            raise SubEpiPredictError("SubEpiPredict:TargetDate", "The origin precedes the first observation.")
+    else:
+        offset = datenum(date1) - datenum(datevecfirst1)
+        if offset < 0 or offset % DT:
+            raise SubEpiPredictError("SubEpiPredict:TargetDate", "The first forecast date is outside the observation grid.")
+        first = offset // DT
+    if allow_no_followup and first >= data1.size:
+        return np.empty(0)
     if first + forecastingperiod > data1.size:
         raise SubEpiPredictError(
             "SubEpiPredict:ForecastTooLong",
             "Forecasting period is too long and cannot be evaluated with the available data.",
         )
     return data1[first : first + forecastingperiod].copy()
-
-
-def _datestr(dn):
-    from .utils import datestr
-
-    return datestr(dn, "mm-dd-yyyy")
 
 
 # <============================================================================>

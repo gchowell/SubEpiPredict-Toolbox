@@ -298,8 +298,8 @@ def test_forecast_without_scores_and_with_kept_curves(fitted):
         AREA, DATE, options=opts, options_forecast=fopts, output_dir=out, plot=False, verbose=False
     )
     assert ranked.shape == (0, 7) and ensembles.shape == (0, 5) and baseline.size == 0 and byHorizon.shape == (0, 7)
-    # without scores the name of the ranked forecast file has no horizon
-    path = os.path.join(out, "ranked(1)-onsetfixed-0-flag1-3-method-0-dist-0-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv")
+    # The issued filename includes the horizon even before observations arrive.
+    path = os.path.join(out, "ranked(1)-onsetfixed-0-flag1-3-method-0-dist-0-horizon-7-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv")
     names_, table = readtable(path)
     assert table.shape == (37, 11) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
     kept = files(out, "Forecast-modifiedLogisticPatch-*-forecastingperiod-7-rank-*.mat")
@@ -396,10 +396,50 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     fopts = sp.options_forecast().replace(getperformance=0, forecastingperiod=3)
     ranked, _, _, _ = sp.plotForecast_subepidemicFramework(options=opts, options_forecast=fopts, output_dir=out, verbose=False)
     assert ranked.shape == (0, 7)
-    names_, table = readtable(files(out, "ranked(1)-*-yearly-copd-deaths-CHATHAM-area-1-12-31-2020.csv")[0])
+    names_, table = readtable(files(out, "ranked(1)-*-horizon-3-yearly-copd-deaths-CHATHAM-area-1-12-31-2020.csv")[0])
     assert names_ == ["year", "data", "median", "LB", "UB", "predictive_median", "model_median",
                       "point_forecast", "point_score_uses_model_median"] and table.shape == (24, 9)
-    assert table[:, 0].tolist() == list(range(1, 25)) and np.all(np.isnan(table[21:, 1]))
+    assert table[:, 0].tolist() == list(range(2000, 2024)) and np.all(np.isnan(table[21:, 1]))
+
+
+@pytest.mark.slow
+def test_annual_forecasts_survive_reissue_and_join_to_observations(tmp_path):
+    # Hold out the last four observed Chatham years. Trim the fitted window to
+    # check that the start of the exported year column also follows the data.
+    opts = sp.options_copd().replace(flag1=3, onset_fixed=1, topmodelsx=2, numstartpoints=3, B=5,
+                                     calibrationperiod1=15)
+    filename = "yearly-copd-deaths-CHATHAM-12-31-2020.txt"
+    full = np.loadtxt(os.path.join(sp.example_input_dir(), filename))
+    np.savetxt(tmp_path / filename.replace("2020", "2016"), full[:-4])
+    kw = dict(options=opts, input_dir=tmp_path, output_dir=tmp_path, plot=False, verbose=False)
+    sp.Run_Fit_subepidemicFramework(1, "12-31-2016", **kw)
+    truth = tmp_path / "annual-truth.csv"
+    np.savetxt(truth, np.column_stack([np.arange(2017, 2021), full[-4:]]), fmt="%d", delimiter=",",
+               header="year,data", comments="")
+    smaller_files = {}
+    for horizon in (2, 4):
+        sp.plotForecast_subepidemicFramework(1, "12-31-2016", horizon, -1,
+            options_forecast=sp.options_forecast().replace(getperformance=0), **kw)
+        points = []
+        for prefix in ("ranked(1)", "ranked(2)", "Ensemble(2)", "quantile-ranked(1)",
+                       "quantile-ranked(2)", "quantileTimes-Ensemble(2)"):
+            path, = tmp_path.glob(f"{prefix}-*-horizon-{horizon}-*.csv")
+            names, values = readtable(path)
+            assert "month" not in names and "day" not in names
+            np.testing.assert_array_equal(values[:, names.index("year")], np.arange(2002, 2017+horizon))
+            if "data" in names:
+                assert np.isnan(values[-horizon:, names.index("data")]).all()
+                points.append(path)
+            if horizon == 2:
+                smaller_files[path] = path.read_bytes()
+        match = sp.benchmark_point_scores(truth, points, [15]*len(points))
+        assert match["n_targets"] == horizon
+    assert all(path.read_bytes() == contents for path, contents in smaller_files.items())
+    # Score the same four years with the later verification snapshot.
+    sp.plotForecast_subepidemicFramework(1, "12-31-2016", 4, -1, **kw)
+    for path in points:
+        names, values = readtable(path)
+        np.testing.assert_array_equal(values[-4:, names.index("data")], [121, 153, 144, 146])
 
 
 # ---- standalone curve plots -------------------------------------------------------------------
