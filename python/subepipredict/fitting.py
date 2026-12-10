@@ -437,6 +437,9 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
 
     # Objective in log-likelihood units. The data constant restores the term the
     # count objectives drop, so their value is a full negative log-likelihood.
+    if context["method1"] in (3, 4, 5):
+        ydata = ydata[1:]  # same conditional likelihood as subepidemicObjective
+        nObs = ydata.size
     dataConstant = 0.0
     if context["method1"] in (1, 3, 4, 5):
         dataConstant = float(np.sum(gammaln(np.floor(ydata) + 1)))
@@ -818,7 +821,9 @@ def fittingModifiedLogisticFunctionPatchABC(
         # would be infinite or, worse, lowered by a negative small-sample term.
         # Fit revision m3: the first point is fixed at the first observation and
         # does not count, so ydata.size - 1 points carry information.
-        kCandidate = get_nparams(method1, dist1, nCandidate, flag1, 1, onset_fixed)
+        LB, UB, isLog, z0 = subepidemicSearchSpace(nCandidate, data, flag1, method1, fitSettings)
+        freeMask = UB > LB
+        kCandidate = get_nparams(method1, dist1, nCandidate, flag1, 1, onset_fixed, freeMask)
         if ydata.size - 1 <= kCandidate + 1:
             candidatesTooLarge.append([nCandidate, kCandidate, ydata.size])
             subepidemicWarning(
@@ -853,7 +858,6 @@ def fittingModifiedLogisticFunctionPatchABC(
         # <=========================== Search space, seed and start points ===============================>
         # <================================================================================================>
         # Legacy bounds and seed unless the fit settings override them.
-        LB, UB, isLog, z0 = subepidemicSearchSpace(nCandidate, data, flag1, method1, fitSettings)
         expectedDimension = 4 * nCandidate + 2
 
         # Start points ONCE per nCandidate, reused for every onset threshold:
@@ -928,8 +932,8 @@ def fittingModifiedLogisticFunctionPatchABC(
 
             # Fit revision m3: AICc is the complete likelihood of the points after
             # the first one, whose fitted value is I0 whatever the parameters are.
-            fvalAdjust = subepidemicAICcAdjustment(method1, ydata, I0, float(P[-2]), float(P[-1]))[0]
-            AICc, fitTerm, penalty, *_ = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust)
+            fvalAdjust = subepidemicAICcAdjustment(method1, ydata, I0)[0]
+            AICc, fitTerm, penalty, *_ = getAICc(method1, dist1, nCandidate, flag1, 1, fval, ydata.size, onset_fixed, fvalAdjust, freeMask)
             componentRows.append([fitTerm, penalty])
 
             rankRows.append([nCandidate, onset_thr, AICc])
@@ -1137,8 +1141,6 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     AICc_best = float(RMSES[rank1 - 1, 2])
     P0 = PS[rank1 - 1, : npatches * 4 + 2].copy()
 
-    numparams = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed)
-
     data1 = _prepare_window(data1, epidemic_period)
     data = data1[:, 1].copy()
     timevect = data1[:, 0].copy()
@@ -1149,6 +1151,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
 
     # Same bounds and coordinate scales as the screen used for this candidate.
     LB, UB, isLog, _ = subepidemicSearchSpace(npatches, data, flag1, method1, fitSettings)
+    freeMask = UB > LB
+    numparams = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed, freeMask)
 
     I0 = float(data[0])  # initial condition
 
@@ -1172,8 +1176,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
             "Ranked model %d was fitted with %d sub-epidemics but reconstructs with %d active."
             % (rank1, npatches, rankedDetail.nActive),
         )
-    fvalAdjustRanked = subepidemicAICcAdjustment(method1, ydata, I0, float(P0[-2]), float(P0[-1]))[0]  # as in the screen
-    AICcCheck = getAICc(method1, dist1, npatches, flag1, 1, fvalRanked, ydata.size, onset_fixed, fvalAdjustRanked)[0]
+    fvalAdjustRanked = subepidemicAICcAdjustment(method1, ydata, I0)[0]  # as in the screen
+    AICcCheck = getAICc(method1, dist1, npatches, flag1, 1, fvalRanked, ydata.size, onset_fixed, fvalAdjustRanked, freeMask)[0]
     if abs(AICcCheck - AICc_best) > 1e-8 * max(1, abs(AICc_best)):
         subepidemicWarning(
             "SubEpiPredict:RankedScoreChanged",

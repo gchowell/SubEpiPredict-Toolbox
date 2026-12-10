@@ -145,6 +145,8 @@ With `onset_fixed = 0`, a later component starts when its predecessor reaches a 
 
 To change the rate interval, set `U.rRateBounds = [lower upper]` in [options_fit_settings.m][overrides]. `U.rLB` and `U.rUB` replace either end for any model. `U.rBoundsByKernel = false` restores the count-scaled interval for every model, as used before fit revision `m2`. With that interval, a logistic, Richards, or Gompertz fit to a window that starts mid-epidemic can return a very large `r` with `K` below the events already observed. In the Richards model, `r` and `a` trade off as `a` approaches 0, so read the two estimates together. [Comparison on the bundled series][r-bounds-validation]
 
+Fit revision `m5` conditions all three negative-binomial models on the first observed count. It sets the initial condition for the trajectory. Observations 2 through *n* determine the fit, every bootstrap refit, and AICc. The sample size for AICc is *n* − 1. The parameter penalty counts the free coordinates of each fitted model, including dispersion when estimated, a searched onset threshold for multiple asynchronous components, and the profiled Gaussian variance or Laplace scale where applicable. Equal lower and upper bounds fix a parameter. A generalized logistic model with `pLB = pUB = 1` therefore has the same AICc as a logistic model with matching bounds on *r* and *K*. Refit previously saved models before using their rankings or forecasts with this revision.
+
 `method1` selects the fitting objective. `dist1` selects the noise model used to generate bootstrap observations and future observations. Here `μ` is the fitted mean, `α` is dispersion, and `d` is a fitted variance exponent.
 
 | `method1` | Objective | `dist1` and sampling model |
@@ -294,7 +296,7 @@ To estimate the effective reproduction number, choose a gamma, exponential, or f
 
 ## Regenerating the figures
 
-The six reference figures use fit revision `m3`, seed `1`, four ranked models, and a 30-day forecast. Fit revision `m4` changes only fits with `flag1 = 2`, so it gives the same figures. The four-day quick start uses the same fit. To export the six panels from that fit, run these commands in order. Each plotter closes the previous figures. [Figure settings](docs/images/README_figures_info.txt)
+The six reference figures use fit revision `m3`, seed `1`, four ranked models, and a 30-day forecast. Fit revision `m4` changes only fits with `flag1 = 2`, so it gives the same figures. Revision `m5` refits the quick start using the conditional negative-binomial likelihood, so the historical figures and current estimates can differ. To export the six panels from your fit, run these commands in order. Each plotter closes the previous figures. [Figure settings](docs/images/README_figures_info.txt)
 
 ```matlab
 plotFit_subepidemicFramework(areaColumn, origin);

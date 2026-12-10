@@ -51,8 +51,6 @@ AICc_best=full(RMSES(index1,3));
 
 P0=full(PS(index1,1:npatches*4+2));
 
-numparams=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed);
-
 %
 
 % fitting
@@ -102,6 +100,8 @@ odeOptions=subepidemicOdeOptions();
 
 % Same bounds and coordinate scales as the screen used for this candidate.
 [LB,UB,isLog]=subepidemicSearchSpace(npatches,data,flag1,method1,fitSettings);
+freeMask=UB>LB;
+numparams=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed,freeMask);
 
 I0=data(1); % initial condition
 
@@ -125,8 +125,8 @@ if rankedDetail.nActive~=npatches
         'Ranked model %d was fitted with %d sub-epidemics but reconstructs with %d active.', ...
         rank1,npatches,rankedDetail.nActive);
 end
-fvalAdjustRanked=subepidemicAICcAdjustment(method1,ydata,I0,P0(end-1),P0(end)); % as in the screen (fit revision m3)
-AICcCheck=getAICc(method1,dist1,npatches,flag1,1,fvalRanked,length(ydata),onset_fixed,fvalAdjustRanked);
+fvalAdjustRanked=subepidemicAICcAdjustment(method1,ydata,I0); % as in the screen (fit revision m3)
+AICcCheck=getAICc(method1,dist1,npatches,flag1,1,fvalRanked,length(ydata),onset_fixed,fvalAdjustRanked,freeMask);
 if abs(AICcCheck-AICc_best)>1e-8*max(1,abs(AICc_best))
     subepidemicWarning('SubEpiPredict:RankedScoreChanged', ...
         ['Ranked model %d: AICc %.10g at the saved vector differs from the ranked AICc %.10g. ', ...

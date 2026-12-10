@@ -155,7 +155,15 @@ while currentTime<t(end)
     % interpolate across a switch, insert event rows, or advance by an epsilon.
     rows=find(t>currentTime & t<=stopTime);
     if ~isempty(rows)
-        x(rows,:)=deval(sol,t(rows).').';
+        if exist('OCTAVE_VERSION','builtin')
+            [found,cols]=ismember(t(rows),sol.x);
+            if ~all(found)
+                error('SubEpiPredict:IncompleteIntegration','ode15s omitted a requested observation time.');
+            end
+            x(rows,:)=sol.y(:,cols).';
+        else
+            x(rows,:)=deval(sol,t(rows).').';
+        end
     end
     currentTime=stopTime;
     currentState=stopState(:);

@@ -196,7 +196,8 @@ def subepidemicObjective(z, context):
     -------
     ``(value, detail)``
         ``value`` is the SSE, the negative log-likelihood without its
-        data-only constant, or the sum of absolute deviations. ``detail`` is a
+        data-only constant, or the sum of absolute deviations. Negative-binomial
+        objectives condition on I0 and use observations 2 through n. ``detail`` is a
         Struct: ``success``, ``message``, ``nActive`` (sub-epidemics active by
         the end of the grid), ``activation``, ``curve`` (fitted incidence).
 
@@ -235,7 +236,7 @@ def subepidemicObjective(z, context):
             elif method1 == 1:
                 v = float(-np.sum(ydata * np.log(yfit) - yfit))
             elif method1 in (3, 4, 5):
-                v = subepidemicNegativeBinomialNLL(ydata, yfit, alpha, d, method1)
+                v = subepidemicNegativeBinomialNLL(ydata[1:], yfit[1:], alpha, d, method1)
             elif method1 == 6:
                 v = float(np.sum(np.abs(ydata - yfit)))
             else:

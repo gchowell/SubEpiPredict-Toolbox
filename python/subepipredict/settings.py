@@ -25,7 +25,8 @@ from .utils import rng as _seed_rng
 # m3: AICc as the complete likelihood of the points after the first one, and the variance of least
 #     squares counted for every dist1; fitted parameters are unchanged, AICc and close rankings are not
 # m4: generalized Richards model (flag1 = 2) is r*C^p*(1-(C/K)^a); fits with another flag1 are unchanged
-FIT_REVISION = "m4"
+# m5: conditional NB fit/refit and bound-aware AICc penalties
+FIT_REVISION = "m5"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,

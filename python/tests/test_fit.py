@@ -249,12 +249,8 @@ def test_models_too_large_for_the_series_are_left_out():
 
 
 @pytest.mark.slow
-def test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures(covid_series):
-    """docs/images/parameters.png and ranking_profiles.png show ranked model 1 of the
-    quick start: C_thr = 1140.5536, r = 0.561 and 4.63, p = 0.826 and 0.659,
-    K = 80400 and 24800, AICc = 892.158 (figures of fit revision m3). Before m3 the
-    figures showed AICc = -1.09196e+06, twice the objective plus the penalty for 75
-    points; that number is recomputed here from the objective value as well."""
+def test_quick_start_candidate_matches_conditional_likelihood(covid_series):
+    """Refit the two-component candidate at the historical rank-one threshold."""
     y = covid_series
     thr = sp.onsetThresholdGrid(y, 7)[2]
     assert thr == pytest.approx(1140.5536, abs=1e-4)
@@ -267,9 +263,6 @@ def test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures(covid_se
     P, fval, info = sp.fitSubepidemicModel(c, z0, LB, UB, isLog, starts, 60)
     assert info.success and info.nActive == 2
     k = sp.get_nparams(3, 3, 2, 1, 1, 0)
-    figureAICc = 2 * fval + 2 * k + 2 * k * (k + 1) / (75 - k - 1)  # the AICc of the figures before m3
-    assert "%.6g" % figureAICc == "-1.09196e+06" and figureAICc == pytest.approx(-1091961.08, abs=0.05)
-    # fit revision m3: the complete negative-binomial likelihood of days 2 to 75
     AICc, part1, part2, _, nEff = sp.getAICc(
         3, 3, 2, 1, 1, fval, 75, 0, sp.subepidemicAICcAdjustment(3, y, y[0], P[-2], P[-1])[0]
     )
@@ -278,10 +271,8 @@ def test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures(covid_se
     size = mu / alpha  # variance = mean + alpha*mean
     assert nEff == 74 and part1 == pytest.approx(-2 * stats.nbinom.logpmf(y[1:], size, size / (size + mu)).sum(), rel=1e-9)
     assert AICc == pytest.approx(part1 + 2 * k + 2 * k * (k + 1) / (74 - k - 1)) and AICc > 0
-    assert "%.6g" % AICc == "892.158"  # the title of ranked model 1 in docs/images/ranking_profiles.png
-    assert P[0] == pytest.approx(0.561, abs=0.002) and P[1] == pytest.approx(4.63, abs=0.02)
-    assert P[2] == pytest.approx(0.826, abs=0.002) and P[3] == pytest.approx(0.659, abs=0.002)
-    assert P[6] == pytest.approx(80400, abs=200) and P[7] == pytest.approx(24800, abs=100)
+    assert AICc == pytest.approx(892.1349, abs=5e-4)  # conditional optimum at this threshold
+    np.testing.assert_allclose(P[[0, 1, 2, 3, 6, 7]], [0.5628, 4.600, 0.8250, 0.6591, 80430, 24830], rtol=0.003)
 
 
 # ---- generalized Richards, r C^p (1 - (C/K)^a) (fit revision m4) ---------------------

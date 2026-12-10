@@ -14,11 +14,9 @@ function [value,detail] = subepidemicObjective(z,context)
 %                                binomial, 6 sum of absolute deviations
 %              odeOptions        odeset structure (subepidemicOdeOptions)
 %
-%   value    the same number the legacy objective
-%            plotModifiedLogisticGrowthPatchMethodLogLik returns for a valid
-%            trajectory: SSE, the negative log-likelihood without its
-%            data-only constant, or the sum of absolute deviations. AICc is
-%            computed from it as before.
+%   value    SSE, sum of absolute deviations, or negative log-likelihood
+%            without the data-only constant. Negative-binomial fits condition
+%            on I0 and use observations 2:end, including bootstrap refits.
 %   detail   struct: success, message, nActive (sub-epidemics active by the
 %            end of the grid), activation (fifth output of
 %            simulateSubepidemic), curve (fitted incidence).
@@ -61,7 +59,7 @@ try
         case 1
             v = -sum(ydata.*log(yfit)-yfit);
         case {3,4,5}
-            v = subepidemicNegativeBinomialNLL(ydata,yfit,alpha,d,context.method1);
+            v = subepidemicNegativeBinomialNLL(ydata(2:end),yfit(2:end),alpha,d,context.method1);
         case 6
             v = sum(abs(ydata-yfit));
         otherwise

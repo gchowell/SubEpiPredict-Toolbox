@@ -98,7 +98,7 @@ def test_objective_values_of_every_method():
     assert v == pytest.approx(np.sum(np.abs(DATA - CURVE)), rel=1e-10)
     for method1 in (3, 4, 5):
         v, _ = sp.subepidemicObjective(Z, context(method1))
-        assert v == pytest.approx(sp.subepidemicNegativeBinomialNLL(DATA, CURVE, Z[-2], Z[-1], method1), rel=1e-12)
+        assert v == pytest.approx(sp.subepidemicNegativeBinomialNLL(DATA[1:], CURVE[1:], Z[-2], Z[-1], method1), rel=1e-12)
 
 
 def test_objective_marks_invalid_vectors_with_the_penalty():

@@ -43,7 +43,8 @@ function varargout = subepidemicFitSignature(saved)
 %   'm4'  The generalized Richards model (flag1 = 2) is r*C^p*(1-(C/K)^a), with
 %         the exponent on C/K (modifiedLogisticGrowthPatch.m). Fits with
 %         flag1 = 2 change; fits with any other flag1 do not.
-fitRevision = 'm4';
+%   'm5'  Conditional NB fit/refit and bound-aware AICc penalties.
+fitRevision = 'm5';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction'};
 settings = subepidemicFitSettings();

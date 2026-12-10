@@ -9,44 +9,16 @@ function [fvalAdjust,info] = subepidemicAICcAdjustment(method1,ydata,firstFitted
 %   firstFitted  first value of the fitted curve. The model starts at the
 %                first observation, so this is I0 for every parameter vector
 %                (subepidemicIncidence.m).
-%   alpha, d     fitted dispersion parameters (methods 3, 4, 5; otherwise
-%                ignored and may be omitted)
+%   alpha, d     accepted for compatibility with earlier callers.
 %
-%   fvalAdjust is added to the objective value fval in getAICc.m, so that
-%   fval + fvalAdjust is the objective of the points that carry information
-%   about the parameters, complete with its data-only term:
+%   Poisson and negative-binomial AICc restore sum(log(y!)) on rows 2:end,
+%   using floor(y) for fractional observations under the toolbox convention.
+%   For methods 0, 1 and 6, subtract the first point included by the
+%   fitting objective. The negative-binomial objective already conditions
+%   on the first observation, so its firstPointTerm is zero.
 %
-%       fvalAdjust = sum(gammaln(floor(y)+1)) over points 2..n     [methods 1, 3, 4, 5]
-%                    - (term of the first point in fval)            [every method]
-%
-%   The data term. The Poisson and negative-binomial objectives leave out
-%   sum(log(y!)), which does not depend on the parameters. That is harmless
-%   for the fit, but without it 2*fval is not -2 log L: it cannot be compared
-%   with the AICc of least squares, and it is a large negative number for
-%   large counts. The term is written as in fitSubepidemicModel.m, with
-%   floor(y): for counts it is log(y!). A series with fractional values has no
-%   count likelihood (the screen warns), and floor keeps the convention of
-%   subepidemicNegativeBinomialNLL.m for it.
-%
-%   The first point. Its fitted value is the first observation for every
-%   parameter vector, so it carries no information about the parameters and
-%   is not counted in the sample size (nEff = n - 1 in getAICc.m). Its term is
-%   taken out of fval as well, evaluated exactly as subepidemicObjective.m
-%   evaluates it (a fitted value of 0 is replaced by 0.001):
-%       method1 = 0        (y1 - f1)^2
-%       method1 = 6        abs(y1 - f1)
-%       method1 = 1        f1 - y1*log(f1)
-%       method1 = 3, 4, 5  subepidemicNegativeBinomialNLL(y1,f1,alpha,d,method1)
-%   For least squares and absolute deviations the term is zero unless the
-%   series is a moving average (smoothfactor1 > 1), whose first value is not
-%   the first observation.
-%
-%   info  struct: logFactorialTerm, firstPointTerm, nInformative (n - 1).
-%
-%   After growthAICcCountAdjustment.m (GrowthPredict) and
-%   quantdiffAICcCountAdjustment.m (QuantDiffForecast). Fit revision m3.
-%
-%   See also getAICc, subepidemicObjective, subepidemicFitSeries
+%   info contains logFactorialTerm, firstPointTerm and nInformative.
+%   See also getAICc, subepidemicObjective
 
 if ~(isnumeric(method1) && isreal(method1) && isscalar(method1) && any(method1==[0 1 3 4 5 6]))
     error('SubEpiPredict:AICcAdjustment','method1 must be 0, 1, 3, 4, 5 or 6.');
@@ -56,12 +28,6 @@ if ~(isnumeric(ydata) && isreal(ydata) && isvector(ydata) && ~isempty(ydata) && 
 end
 if ~(isnumeric(firstFitted) && isreal(firstFitted) && isscalar(firstFitted) && isfinite(firstFitted))
     error('SubEpiPredict:AICcAdjustment','firstFitted must be one finite real number.');
-end
-if nargin<4 || isempty(alpha)
-    alpha=0;
-end
-if nargin<5 || isempty(d)
-    d=1;
 end
 
 y=double(full(ydata(:)));
@@ -84,7 +50,7 @@ switch method1
     case 1
         firstPointTerm=-(y1*log(f1)-f1);
     otherwise
-        firstPointTerm=subepidemicNegativeBinomialNLL(y1,f1,alpha,d,method1);
+        firstPointTerm=0; % the NB objective already starts at row 2
 end
 if ~(isreal(firstPointTerm) && isfinite(firstPointTerm))
     error('SubEpiPredict:AICcAdjustment', ...

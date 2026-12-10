@@ -210,7 +210,9 @@ for npatches2=[npatchess]
     % would be infinite or, worse, lowered by a negative small-sample term.
     % Fit revision m3: the first point is fixed at the first observation and
     % does not count, so length(ydata)-1 points carry information.
-    kCandidate=get_nparams(method1,dist1,nCandidate,flag1,1,onset_fixed);
+    [LB,UB,isLog,z0]=subepidemicSearchSpace(nCandidate,data,flag1,method1,fitSettings);
+    freeMask=UB>LB;
+    kCandidate=get_nparams(method1,dist1,nCandidate,flag1,1,onset_fixed,freeMask);
     if length(ydata)-1<=kCandidate+1
         candidatesTooLarge(end+1,:)=[nCandidate kCandidate length(ydata)]; %#ok<AGROW>
         subepidemicWarning('SubEpiPredict:CandidateTooLarge', ...
@@ -252,7 +254,6 @@ for npatches2=[npatchess]
 
     % Legacy bounds and seed unless options_fit_settings.m overrides them.
     % isLog marks the coordinates searched on a log scale (r, K, alpha).
-    [LB,UB,isLog,z0]=subepidemicSearchSpace(nCandidate,data,flag1,method1,fitSettings);
     expectedDimension=4*nCandidate+2;
     if any([numel(z0),numel(LB),numel(UB)]~=expectedDimension)
         error('SubEpiPredict:ParameterDimensionMismatch', ...
@@ -348,8 +349,8 @@ for npatches2=[npatchess]
         % Fit revision m3: AICc is the complete likelihood of the points after
         % the first one, whose fitted value is I0 whatever the parameters are
         % (getAICc.m, subepidemicAICcAdjustment.m).
-        fvalAdjust=subepidemicAICcAdjustment(method1,ydata,I0,P(end-1),P(end));
-        [AICc,fitTerm,penalty]=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed,fvalAdjust);
+        fvalAdjust=subepidemicAICcAdjustment(method1,ydata,I0);
+        [AICc,fitTerm,penalty]=getAICc(method1,dist1,nCandidate,flag1,1,fval,length(ydata),onset_fixed,fvalAdjust,freeMask);
 
         rankingComponents(count1,:)=[fitTerm penalty];
         RMSES(count1,:)=[nCandidate onset_thr AICc];

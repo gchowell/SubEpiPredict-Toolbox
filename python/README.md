@@ -168,13 +168,15 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 
 ```bash
 cd python
-python -m pytest -m "not slow"     # 267 tests, a few seconds
-python -m pytest                   # 293 tests, about 2 minutes
+python -m pytest -m "not slow"     # fast tests
+python -m pytest                   # full suite
 ```
 
-The MATLAB repository has no test files, so the tests were written for the port. They check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS and rolling summaries, the moments of every error structure), the simulation against an event-driven solve of the coupled system, the error identifiers, and whole runs with small settings: fit, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, synchronous onsets, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits.
+The Python tests check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS and rolling summaries, the moments of every error structure), the simulation against an event-driven solve of the coupled system, the error identifiers, and whole runs with small settings: fit, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, synchronous onsets, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits.
 
-### Agreement with the MATLAB toolbox
+Fit revision `m5` fits and bootstraps the negative binomial on rows 2 through *n* and counts free parameters when screening and ranking models. The regression tests in `tests/test_conditional_ranking.py` check dispersion against SciPy and compare the fitted AICc of logistic and fixed-*p* generalized logistic models. The corresponding MATLAB/Octave test is `testConditionalRanking.m`.
+
+### Historical agreement with the MATLAB toolbox
 
 No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start (fit revision `m3`, seed 1; figures of 2026-12-05; fit revision `m4` changes only fits with `flag1 = 2`, which the quick start does not use):
 
@@ -187,7 +189,7 @@ No MATLAB was available where the port was written. The comparison rests on the 
 | MATLAB figure | 0.561 | 4.63 | 0.826 | 0.659 | 80400 | 24800 |
 | Python | 0.5608 | 4.629 | 0.8255 | 0.6585 | 80349 | 24771 |
 
-[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt). One test (`test_top_ranked_model_of_the_quick_start_matches_the_matlab_figures`) refits ranked model 1 and checks these numbers, including the AICc of the figure and its value from `scipy.stats`.
+[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt). The figures and comparison script use the historical scores as references. For the onset threshold of the historical rank-one model, the current conditional fit gives AICc 892.135. The regression test checks its likelihood against `scipy.stats`.
 
 Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The examples other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their option files.
 

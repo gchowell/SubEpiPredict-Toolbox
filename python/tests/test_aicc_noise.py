@@ -132,9 +132,9 @@ def test_poisson_aicc_is_the_complete_poisson_likelihood():
 @pytest.mark.parametrize("method1, extra", [(3, 1), (4, 1), (5, 2)])
 def test_negative_binomial_aicc_is_the_complete_likelihood(method1, extra):
     alpha, d = 0.7, 1.4
-    fval = sp.subepidemicNegativeBinomialNLL(Y, F, alpha, d, method1)
+    fval = sp.subepidemicNegativeBinomialNLL(Y[1:], F[1:], alpha, d, method1)
     adjust, info = sp.subepidemicAICcAdjustment(method1, Y, F[0], alpha, d)
-    assert info.firstPointTerm == pytest.approx(sp.subepidemicNegativeBinomialNLL(Y[:1], F[:1], alpha, d, method1))
+    assert info.firstPointTerm == 0
     AICc, part1, part2, k, nEff = sp.getAICc(method1, method1, 1, 1, 1, fval, N, 0, adjust)
     assert (k, nEff) == (K1 + extra, NEFF)
     assert part1 == pytest.approx(-2 * negbin_logpmf(Y[1:], F[1:], alpha, d, method1).sum(), rel=1e-11)

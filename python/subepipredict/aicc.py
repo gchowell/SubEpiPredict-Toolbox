@@ -8,48 +8,30 @@ import numpy as np
 from scipy.special import gammaln
 
 from .errors import SubEpiPredictError
-from .likelihood import subepidemicNegativeBinomialNLL
 from .utils import Struct
 
 
-def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed):
-    """Number of estimated parameters of an n-sub-epidemic model.
+def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask=None):
+    """Count estimated likelihood parameters, including profiled and grid-searched terms.
 
-    Port of ``get_nparams.m``. Per sub-epidemic: GGM 2, GLM 3, GRM 4,
-    logistic 2, Richards 3, Gompertz 2. Plus 1 for the onset threshold of an
-    asynchronous model with more than one sub-epidemic, 1 when the initial
-    value is estimated (``fixI0 = 0``), and the parameters of the error
-    structure: 1 for the residual variance of least squares (method 0, whatever
-    dist1 is), 1 for alpha
-    (methods 3 and 4), 2 for alpha and d (method 5), 1 for the Laplace scale
-    (method 6).
+    freeMask is UB > LB in [r, p, a, K, alpha, d] layout. Omit it for the
+    default kernel bounds. dist1 selects bootstrap noise and does not enter k.
     """
-    perPatch = {0: 2, 1: 3, 2: 4, 3: 2, 4: 3, 5: 2}
-    numparams = 0
-    for _ in range(int(npatches)):
-        numparams += perPatch.get(int(flag1), 0)  # flag: 0=GGM 1=GLM 2=GRM 3=Logistic 4=RIC 5=Gompertz
-
-    if npatches > 1 and onset_fixed == 0:
-        numparams += 1  # Cthr
-
-    if fixI0 == 0:  # fix initial datum or estimated
-        numparams += 1
-
-    # Least squares counts the residual variance whatever dist1 is: its AICc is a
-    # Gaussian likelihood with an estimated variance; dist1 only selects the
-    # bootstrap noise. dist1 is kept in the signature and not used.
-    if method1 == 0:  # least squares: residual variance
-        numparams += 1
-    elif method1 == 3 or method1 == 4:  # Neg. Binomial requires one more parameter (alpha)
-        numparams += 1
-    elif method1 == 5:
-        numparams += 2  # Neg. Binomial requires 2 more parameters (alpha,d)
-    elif method1 == 6:  # Laplace distribution for SAD method -- one parameter for the scale parameter
-        numparams += 1
-    return numparams
+    growth = [True, flag1 in (0, 1, 2), flag1 in (2, 4), flag1 != 0]
+    used = np.r_[np.repeat(growth, int(npatches)), method1 in (3, 4, 5), method1 == 5]
+    if freeMask is not None:
+        mask = np.asarray(freeMask, dtype=bool).ravel()
+        if mask.size != used.size:
+            raise SubEpiPredictError("SubEpiPredict:ParameterDimensionMismatch", "Expected 4*npatches+2 mask entries.")
+        used &= mask
+    k = int(np.count_nonzero(used))
+    k += int(npatches > 1 and onset_fixed == 0)  # threshold selected on the grid
+    k += int(fixI0 == 0)
+    k += int(method1 in (0, 6))  # profiled Gaussian variance or Laplace scale
+    return k
 
 
-def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAdjust=None):
+def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAdjust=None, freeMask=None):
     """Corrected Akaike information criterion of a fitted model.
 
     Port of ``getAICc.m``. ``fval`` is the objective at the optimum (SSE for
@@ -59,6 +41,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     completes ``fval`` to the likelihood of the points that carry information
     (:func:`subepidemicAICcAdjustment`; omitted or ``None``: 0).
 
+    Pass ``freeMask=UB > LB`` for a fitted candidate with custom bounds.
     Returns ``(AICc, part1, part2, numparams, nEff)``. With
     ``S = fval + fvalAdjust``:
 
@@ -68,9 +51,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
       deviations (Laplace) and ``2*S`` otherwise;
     * ``part2 = 2k + 2k(k+1)/(nEff-k-1)`` with ``k = numparams``;
     * ``nEff = n - 1`` when ``fixI0 = 1`` (the toolbox always fits that way):
-      the model starts at the first observation, so the first fitted value is
-      that observation whatever the parameters are, and the point carries no
-      information about them.
+      the first observation is the given initial condition.
 
     Fit revision m3 (December 2026), as in GrowthPredict and QuantDiffForecast. Before:
     ``n*log(SSE)`` for least squares, ``2*fval`` without ``sum(log(y!))`` for
@@ -84,7 +65,7 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
     """
     if fvalAdjust is None:
         fvalAdjust = 0.0
-    numparams = get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed)
+    numparams = get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask)
 
     nEff = n - 1 if fixI0 == 1 else n
 
@@ -117,28 +98,11 @@ def getAICc(method1, dist1, npatches, flag1, fixI0, fval, n, onset_fixed, fvalAd
 def subepidemicAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
     """Complete the fitting objective to the likelihood AICc needs.
 
-    Port of ``subepidemicAICcAdjustment.m``. Returns ``(fvalAdjust, info)``.
-    ``fval + fvalAdjust`` is the objective of the points that carry information
-    about the parameters, complete with its data-only term::
-
-        fvalAdjust = sum(gammaln(floor(y)+1)) over points 2..n    [methods 1, 3, 4, 5]
-                     - (term of the first point in fval)           [every method]
-
-    ``ydata`` is the series the objective was fitted to and ``firstFitted``
-    the first value of the fitted curve on that scale: the model starts at the
-    first observation, so it is the same for every parameter vector. Its term
-    is evaluated as the objective evaluates it (a fitted value of 0 is replaced
-    by 0.001): ``(y1-f1)**2`` for least squares, ``abs(y1-f1)`` for absolute
-    deviations, ``f1 - y1*log(f1)`` for Poisson and the negative
-    binomial term for methods 3, 4 and 5 (which need ``alpha`` and ``d``). For
-    least squares and absolute deviations it is zero unless the series is a
-    moving average, whose first value is not the first observation.
-
-    The data term is written with ``floor(y)``, as in the optimizer: for counts
-    it is ``log(y!)``.
-
-    ``info`` is a Struct: ``logFactorialTerm``, ``firstPointTerm``,
-    ``nInformative`` (``n - 1``).
+    Returns ``(fvalAdjust, info)``. Count likelihoods restore the log-factorial
+    constant over observations 2 through n. For methods 0, 1 and 6, subtract
+    the first fitted point's objective term. Negative-binomial objectives
+    already exclude it, so their ``firstPointTerm`` is zero. The optional
+    ``alpha`` and ``d`` arguments are retained for compatibility.
     """
     if not (_is_number(method1) and method1 in (0, 1, 3, 4, 5, 6)):
         raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "method1 must be 0, 1, 3, 4, 5 or 6.")
@@ -150,9 +114,6 @@ def subepidemicAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
         raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "ydata must be a nonempty finite real vector.")
     if not (_is_number(firstFitted) and math.isfinite(float(firstFitted))):
         raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "firstFitted must be one finite real number.")
-    alpha = 0.0 if alpha is None else alpha
-    d = 1.0 if d is None else d
-
     y1 = float(y[0])
     f1 = float(firstFitted)
     if f1 == 0:
@@ -170,7 +131,7 @@ def subepidemicAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
         elif method1 == 1:
             firstPointTerm = float(-(y1 * np.log(f1) - f1))
         else:
-            firstPointTerm = float(subepidemicNegativeBinomialNLL([y1], [f1], alpha, d, method1))
+            firstPointTerm = 0.0  # already excluded from the NB objective
     if not math.isfinite(firstPointTerm):
         raise SubEpiPredictError(
             "SubEpiPredict:AICcAdjustment",

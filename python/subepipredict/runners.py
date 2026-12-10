@@ -14,6 +14,7 @@ from .noise import getMeanVarianceRatio
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .scores import subepidemicEvidenceRatios
+from .search import subepidemicSearchSpace
 from .settings import (
     resolve_fit_settings,
     subepidemicCheckSettings,
@@ -129,17 +130,6 @@ def Run_Fit_subepidemicFramework(
         topmodelsx = 1
     flag1 = opts.flag1
 
-    # <===========================================================================================================>
-    # <====== Check that the number of estimated parameters is smaller than the number of data points ============>
-    # <===========================================================================================================>
-    numparams = get_nparams(method1, dist1, npatches_fixed, flag1, 1, onset_fixed)
-    if numparams >= calibrationperiod1:
-        raise SubEpiPredictError(
-            "SubEpiPredict:TooManyParameters",
-            "Number of estimated parameters should be smaller than the calibration period. Consider reducing "
-            "<npatches_fixed> or increasing the length of the calibration period.",
-        )
-
     # <==============================================================================>
     # <============ Load data and proceed to parameter estimation ===================>
     # <==============================================================================>
@@ -204,6 +194,16 @@ def Run_Fit_subepidemicFramework(
             )
         data1 = data1[index1[0] :]
         timelags = int(index1[0])  # keeps track of the epidemic onset timing (nonzero case)
+
+        if data1.size >= 2:
+            lbMax, ubMax, _, _ = subepidemicSearchSpace(npatches_fixed, data1, flag1, method1, fitSettings)
+            numparams = get_nparams(method1, dist1, npatches_fixed, flag1, 1, onset_fixed, ubMax > lbMax)
+            if numparams >= calibrationperiod1:
+                raise SubEpiPredictError(
+                    "SubEpiPredict:TooManyParameters",
+                    "Number of estimated parameters should be smaller than the calibration period. Consider reducing "
+                    "<npatches_fixed> or increasing the length of the calibration period.",
+                )
 
         # <=============================================================================================>
         # <================ If time series is too short, do not proceed further ========================>

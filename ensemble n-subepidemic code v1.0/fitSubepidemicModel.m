@@ -43,8 +43,9 @@ function [P,fval,fitInfo] = fitSubepidemicModel(context,z0,LB,UB,isLog,starts,nu
 %      observations so it is of order 1:
 %          least squares        (n/2) * log(SSE)
 %          absolute deviations   n * log(SAD)
-%          Poisson, neg. bin.    legacy objective + sum(gammaln(floor(y)+1))
-%      These are monotone transformations of the legacy objective (the last
+%          Poisson, neg. bin.    objective + sum(gammaln(floor(y)+1)) over fitted rows
+%      For NB, y and n are the observations after the initial count and their number.
+%      These are monotone transformations of the fitting objective (the last
 %      one adds a constant), so the minimizer is unchanged. The scale no
 %      longer depends on how good the seed is, and tolerances and
 %      diagnostics have the same meaning for every estimation method.
@@ -119,6 +120,10 @@ end
 
 % Objective in log-likelihood units. The data constant restores the term the
 % count objectives drop, so their value is a full negative log-likelihood.
+if any(context.method1==[3 4 5])
+    ydata = ydata(2:end);  % same conditional likelihood as subepidemicObjective
+    nObs = numel(ydata);
+end
 dataConstant = 0;
 if any(context.method1==[1 3 4 5])
     dataConstant = sum(gammaln(floor(ydata)+1));
