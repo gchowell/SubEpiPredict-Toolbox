@@ -103,6 +103,7 @@ function savePanel(stage, number, name, widthHeight)
         scaleProperty(fig, 'FontSize', scale);
         scaleProperty(fig, 'LineWidth', scale);
         scaleProperty(fig, 'MarkerSize', scale);
+        scaleTexFontSize(fig, scale);
     end
     drawnow; pause(0.5); drawnow;
     exportgraphics(fig, fullfile(stage,[name '.png']), 'Resolution', round(200 / scale));
@@ -115,6 +116,34 @@ function scaleProperty(fig, property, scale)
     for k = 1:numel(handles)
         if isnumeric(values{k}) && isscalar(values{k}) && values{k} > 0
             set(handles(k), property, values{k} * scale);
+        end
+    end
+end
+
+function scaleTexFontSize(fig, scale)
+% The forecast plots write their date labels with an explicit TeX size
+% (\fontsize{14}...), which the FontSize property does not change.
+    pattern = '\\fontsize\{([\d.]+)\}';
+    labels = findall(fig, 'Type','text');
+    for k = 1:numel(labels)
+        str = get(labels(k), 'String');
+        if ischar(str) && size(str,1) == 1
+            token = regexp(str, pattern, 'tokens', 'once');
+            if ~isempty(token)
+                set(labels(k), 'String', regexprep(str, pattern, ...
+                    sprintf('\\\\fontsize{%.1f}', str2double(token{1}) * scale)));
+            end
+        end
+    end
+    axesList = findall(fig, 'Type','axes');
+    for k = 1:numel(axesList)
+        ticks = get(axesList(k), 'XTickLabel');
+        if iscellstr(ticks) && ~isempty(ticks)
+            token = regexp(ticks{1}, pattern, 'tokens', 'once');
+            if ~isempty(token)
+                set(axesList(k), 'XTickLabel', regexprep(ticks, pattern, ...
+                    sprintf('\\\\fontsize{%.1f}', str2double(token{1}) * scale)));
+            end
         end
     end
 end
