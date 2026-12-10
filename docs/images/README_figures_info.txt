@@ -1,4 +1,4 @@
-Figures made by make_readme_figures.m on 2026-12-10 07:26
+Figures made by make_readme_figures.m on 2026-12-10 10:19
 MATLAB 24.1.0.2689473 (R2024a) Update 6 | fit revision m5 | random seed 1
 Data: coronavirus deaths USA (daily), area (column) 52, data to 05-11-2020, time step DT = 1
 Fit: method1 = 0, dist1 = 0, flag1 = 1, up to 2 sub-epidemic(s), onset_fixed = 0, smoothfactor1 = 7, calibrationperiod1 = 90, numstartpoints = 20, topmodelsx = 4, B = 40
