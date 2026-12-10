@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "subepipredict"
-version = "1.0.0"
+version = "2.1.0"
 description = "Python port of the SubEpiPredict MATLAB toolbox: ensemble n-sub-epidemic modeling and forecasting"
 readme = "README.md"
 requires-python = ">=3.9"
