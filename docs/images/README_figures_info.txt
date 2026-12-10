@@ -1,7 +1,7 @@
-Figures made by make_readme_figures.m on 2026-12-05 14:24
-MATLAB 24.1.0.2689473 (R2024a) Update 6 | fit revision m3 | random seed 1
+Figures made by make_readme_figures.m on 2026-12-10 07:26
+MATLAB 24.1.0.2689473 (R2024a) Update 6 | fit revision m5 | random seed 1
 Data: coronavirus deaths USA (daily), area (column) 52, data to 05-11-2020, time step DT = 1
-Fit: method1 = 3, dist1 = 3, flag1 = 1, up to 2 sub-epidemic(s), onset_fixed = 0, smoothfactor1 = 7, calibrationperiod1 = 90, numstartpoints = 20, topmodelsx = 4, B = 40
+Fit: method1 = 0, dist1 = 0, flag1 = 1, up to 2 sub-epidemic(s), onset_fixed = 0, smoothfactor1 = 7, calibrationperiod1 = 90, numstartpoints = 20, topmodelsx = 4, B = 40
 Forecast: horizon 30, weight_type1 = -1
 
 model_fit.png          figure 305  4 ranked models: fit with bootstrap simulations, sub-epidemic components, residuals
