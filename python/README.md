@@ -10,7 +10,7 @@ Functions keep their MATLAB names and argument order, and the output files keep 
 
 ## Installation
 
-Python 3.9 or later with NumPy (1.22 or later), SciPy and Matplotlib. No MATLAB toolbox is needed. The port was written and tested with Python 3.13, NumPy 2.5, SciPy 1.18 and Matplotlib 3.11; it has not been run on older versions.
+Python 3.9 or later with NumPy (1.22 or later), SciPy and Matplotlib. No MATLAB toolbox is needed. The port was written and tested with Python 3.13, NumPy 2.5, SciPy 1.18 and Matplotlib 3.11; the reference figures below were also generated with Python 3.12.16, NumPy 2.3.5, SciPy 1.17.0 and Matplotlib 3.10.8.
 
 From the repository root:
 
@@ -71,15 +71,15 @@ plt.show()                                   # in an interactive session
   <img src="docs/images/ranking_profiles.png" alt="Four ranked two-sub-epidemic models of the quick start: components, their sum and the data" width="100%">
 </p>
 
-*The four top-ranked models of the quick start, drawn by the Python port (`plotRankings_subepidemicFramework`, figure 100): the sub-epidemic components (red, blue), their sum (black) and the daily deaths (circles). The onset thresholds and the ranking are those of the [MATLAB figure](../docs/images/ranking_profiles.png).*
+*The four top-ranked models of the quick start, drawn by the Python port (`plotRankings_subepidemicFramework`, figure 100): the sub-epidemic components (red, blue), their sum (black) and the daily deaths (circles). The [reference table](docs/validation/quickstart_python_m5.csv) gives the onset threshold, AICc and parameter estimates for each rank.*
 
 <p align="center">
   <img src="docs/images/ensembles.png" alt="Ensemble forecasts of the quick-start fit, 30 days ahead" width="100%">
 </p>
 
-*Ensemble forecasts 30 days ahead with Akaike weights (`plotForecast_subepidemicFramework(52, '05-11-2020', 30, 1)`, figure 500): median (red), 95% prediction interval (gray), calibration data (black circles) and later observations (red circles).*
+*Ensemble forecasts 30 days ahead with equal weights (`plotForecast_subepidemicFramework(52, '05-11-2020', 30, -1)`, figure 500): median (red), 95% prediction interval (gray), calibration data (black circles) and later observations (red circles).*
 
-The other reference figures of the port are in [`docs/images`](docs/images): [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png). `python -m subepipredict.make_readme_figures` makes all six again.
+The other reference figures of the port are in [`docs/images`](docs/images): [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png). To regenerate all six from the bundled data, run `python -m subepipredict.make_readme_figures --parallel --output ./output-reference` from the Python folder. Starting with an empty output directory gives a fresh fit.
 
 ### Your own data
 
@@ -156,7 +156,7 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 ## Differences from MATLAB
 
 - **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
-- **Optimizer.** MATLAB runs `fmincon` (`sqp`) from each start point; the port runs SciPy's SLSQP, in the same unit coordinates, on the same scaled objective, with the same finite-difference step and from start points drawn the same way. The likelihood surface of a two-sub-epidemic model has several local minima, and the two programs can end in different ones from the same start. In the quick start the port found the same four top-ranked models as MATLAB (see below).
+- **Optimizer.** MATLAB runs `fmincon` (`sqp`) from each start point; the port runs SciPy's SLSQP, in the same unit coordinates, on the same scaled objective, with the same finite-difference step and from start points drawn the same way. The likelihood surface of a two-sub-epidemic model has several local minima, and the two programs can end in different ones from the same start. The [comparison procedure](#reference-fit-and-matlab-comparison) reports differences in rankings and parameter estimates.
 - **ODE solver.** MATLAB integrates all sub-epidemics with `ode15s` and stops at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates the crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 1e-7 relative.
 - **Negative zeros.** Interval limits below zero are set to 0, as in MATLAB, and written as `0` (never `-0`).
 - **`plot_nsubepidemic`.** The MATLAB function asks for an argument `q_pass` that does not exist for models 2, 3 and 4 and returns without a curve, and has no case for models 0 and 5. The port draws all six models.
@@ -176,26 +176,28 @@ The Python tests check each function against an independent calculation (closed-
 
 Fit revision `m5` fits and bootstraps the negative binomial on rows 2 through *n* and counts free parameters when screening and ranking models. The regression tests in `tests/test_conditional_ranking.py` check dispersion against SciPy and compare the fitted AICc of logistic and fixed-*p* generalized logistic models. The corresponding MATLAB/Octave test is `testConditionalRanking.m`.
 
-### Historical agreement with the MATLAB toolbox
+### Reference fit and MATLAB comparison
 
-No MATLAB was available where the port was written. The comparison rests on the numbers the repository shows for the quick start (fit revision `m3`, seed 1; figures of 2026-12-05; fit revision `m4` changes only fits with `flag1 = 2`, which the quick start does not use):
+The six Python figures use fit revision `m5` with the bundled U.S. series (column 52), through May 11, 2020. The fit used raw counts, the generalized logistic growth equation, conditional negative-binomial estimation (`method1 = dist1 = 3`), seed 1, 20 starts per standard search and 40 bootstrap refits per rank. The four-day quick start and the 30-day equal-weight figure forecast use the same fits.
 
-- The two README checks hold: the four later observations are 1589, 1735, 1773 and 1665, the baseline is 1,675.71 deaths per day and its four-day MAE is 63.5.
-- The four ranked models are the same as in [`docs/images/ranking_profiles.png`](../docs/images/ranking_profiles.png): two sub-epidemics with onset thresholds 1140.5536, 0, 27361.7865 and 28501.8401, in that order, with AICc 892.158, 893.687, 895.603 and 895.667, the six digits the figure prints (892.1582, 893.6867, 895.6025 and 895.6665 here). Before fit revision `m3` the figure showed -1.09196e+06 for all four: twice the objective without `sum(log(y!))`, plus the penalty for 75 points.
-- The estimates of ranked model 1 agree with the titles of [`docs/images/parameters.png`](../docs/images/parameters.png) in the three digits shown, except `K_1`, which is 80300 here and 80400 there (80349 before rounding, 0.06% apart):
+| Rank | Components | Onset threshold | AICc |
+|---:|---:|---:|---:|
+| 1 | 2 | 1140.5536 | 892.1349 |
+| 2 | 2 | 0.0000 | 893.6629 |
+| 3 | 2 | 27361.7865 | 895.5789 |
+| 4 | 2 | 28501.8401 | 895.6431 |
 
-| | r₁ | r₂ | p₁ | p₂ | K₁ | K₂ |
-|---|---:|---:|---:|---:|---:|---:|
-| MATLAB figure | 0.561 | 4.63 | 0.826 | 0.659 | 80400 | 24800 |
-| Python | 0.5608 | 4.629 | 0.8255 | 0.6585 | 80349 | 24771 |
+The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run. The current MATLAB comparison uses the file exported by `make_readme_figures`. From the Python folder, run:
 
-[`docs/validation/quickstart_vs_matlab.py`](docs/validation/quickstart_vs_matlab.py) repeats the comparison; its output is in [`quickstart_vs_matlab.txt`](docs/validation/quickstart_vs_matlab.txt). The figures and comparison script use the historical scores as references. For the onset threshold of the historical rank-one model, the current conditional fit gives AICc 892.135. The regression test checks its likelihood against `scipy.stats`.
+```bash
+python docs/validation/quickstart_vs_matlab.py --matlab-reference "../ensemble n-subepidemic code v1.0/output/quickstart_matlab_reference.mat"
+```
 
-Bootstrap intervals, forecast scores and figures that depend on random numbers were not compared number by number; they differ from MATLAB's as two seeds do. The examples other than the quick start were run with small settings only (few start points and bootstrap refits), not with the settings of their option files.
+The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates. To compare a new Python fit, supply `--output` and the directory used for the figure run, plus `--parallel` if the fit used parallel starts. Use `--save-python docs/validation/quickstart_python_m5.csv` with that same output directory to refresh the machine-readable table.
 
 ### Bounds of `r` by model (fit revision `m2`)
 
-[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic, Richards and Gompertz models with the earlier count-scaled bounds and with the current ones, on 44 calibration windows of the bundled series (Poisson likelihood, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt). With one sub-epidemic, the current bounds gave a lower AICc in 35 logistic and 35 Gompertz windows and the same AICc in the other 9 of each; the earlier bounds returned a carrying capacity below half of the events already observed in 26 and 28 windows, the current ones in none. For the Richards model the AICc was lower in 18 windows, the same in 23 and higher in 3, by 5 to 24 units with forecasts that agree to 0.1%. The quick start uses the generalized logistic model, whose bounds did not change, so the comparison with MATLAB above still holds.
+[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic, Richards and Gompertz models with the earlier count-scaled bounds and with the current ones, on 44 calibration windows of the bundled series (Poisson likelihood, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt). With one sub-epidemic, the current bounds gave a lower AICc in 35 logistic and 35 Gompertz windows and the same AICc in the other 9 of each; the earlier bounds returned a carrying capacity below half of the events already observed in 26 and 28 windows, the current ones in none. For the Richards model the AICc was lower in 18 windows, the same in 23 and higher in 3, by 5 to 24 units with forecasts that agree to 0.1%. The quick start uses the generalized logistic model, whose bounds were unaffected by this change.
 
 ## Citation and license
 

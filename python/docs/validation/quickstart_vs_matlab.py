@@ -1,103 +1,106 @@
-"""Compare the quick-start fit of the Python port with the MATLAB toolbox.
+"""Report the Python quick start or compare it with a fresh MATLAB reference.
 
-The MATLAB numbers are those shown in the reference figures of the repository
-(docs/images/ranking_profiles.png and docs/images/parameters.png), which were
-made with fit revision m3 and random seed 1 (docs/images/README_figures_info.txt):
-the onset thresholds of the four ranked models, the AICc as printed with six
-significant digits, and the estimates of ranked model 1 with three.
-
-Run from the ``python`` folder (the fit takes several minutes)::
-
-    python docs/validation/quickstart_vs_matlab.py                   # fit in ./output, then compare
-    python docs/validation/quickstart_vs_matlab.py --output ./output  # compare a fit that is already there
-    python docs/validation/quickstart_vs_matlab.py --parallel
-
-The comparison is printed and written to
-docs/validation/quickstart_vs_matlab.txt.
-
-Before fit revision m3 the figures showed AICc = -1.09196e+06 for the four
-models (twice the objective without sum(log(y!)), plus the penalty for 75
-points).
+Run make_readme_figures in the MATLAB code folder to create
+output/quickstart_matlab_reference.mat. From the python folder, run
+python docs/validation/quickstart_vs_matlab.py --matlab-reference PATH_TO_MAT.
+By default the Python side is the bundled full-precision m5 table. To use a
+fresh or saved Python fit instead, supply --output FOLDER and, if used for the
+fit, --parallel. --save-python writes that table as CSV.
 """
 
 import argparse
-import os
+from pathlib import Path
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
-sys.dont_write_bytecode = True
+import numpy as np
 
-import matplotlib  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+import subepipredict as sp
+from subepipredict.io import scalar
+from subepipredict.make_readme_figures import quickstart_fit
 
-matplotlib.use("Agg")
+COLUMNS = ("rank", "components", "onset_threshold", "AICc", "component", "r", "p", "a", "K", "alpha")
+PYTHON_REFERENCE = HERE / "quickstart_python_m5.csv"
 
-import numpy as np  # noqa: E402
 
-import subepipredict as sp  # noqa: E402
-from subepipredict.figures import _localNumber  # noqa: E402
+def component_table(screen, ranks):
+    """Unpack the screen's per-model vector in MATLAB order."""
+    rows = []
+    for idx in range(ranks):
+        count, threshold, aicc = screen.RMSES[idx, :3]
+        count = int(count)
+        params = screen.PS[idx]
+        for j in range(count):
+            rows.append([idx + 1, count, threshold, aicc, j + 1, params[j], params[count + j],
+                         params[2 * count + j], params[3 * count + j], params[4 * count]])
+    return np.asarray(rows, dtype=float)
 
-# read off the MATLAB figures
-MATLAB_THRESHOLDS = ["1140.5536", "0", "27361.7865", "28501.8401"]
-MATLAB_AICC = ["892.158", "893.687", "895.603", "895.667"]  # ranked models 1 to 4
-MATLAB_RANK1 = {"r_1": "0.561", "r_2": "4.63", "p_1": "0.826", "p_2": "0.659", "a_1": "1", "a_2": "1",
-                "K_1": "80400", "K_2": "24800"}  # fmt: skip
+
+def compare(python, matlab):
+    ok = True
+    print("Rank  Components (Py / MATLAB)   Threshold (Py / MATLAB)       AICc (Py / MATLAB)    Delta AICc (Py - MATLAB)")
+    for rank in np.union1d(python[:, 0], matlab[:, 0]):
+        py = python[python[:, 0] == rank]
+        ma = matlab[matlab[:, 0] == rank]
+        if not len(py) or not len(ma):
+            print(f"Rank {rank:.0f} present in only one fit")
+            ok = False
+            continue
+        a, b = py[0], ma[0]
+        print(f"{rank:4.0f}        {a[1]:.0f} / {b[1]:.0f}                {a[2]:.4f} / {b[2]:.4f}"
+              f"          {a[3]:.6f} / {b[3]:.6f}      {a[3]-b[3]:+.6f}")
+        same_model = len(py) == len(ma) and a[1] == b[1] and abs(a[2] - b[2]) <= 1e-4
+        if not same_model:
+            print("      Different component count or onset threshold at this rank.")
+            ok = False
+            continue
+        if abs(a[3] - b[3]) > 0.001:
+            ok = False
+        if rank == 1:
+            for j, (prow, mrow) in enumerate(zip(py, ma), start=1):
+                for col, label in enumerate(COLUMNS[5:], start=5):
+                    if label == "alpha" and j > 1:
+                        continue
+                    estimate_agrees = np.isclose(prow[col], mrow[col], atol=1e-8, rtol=0.002)
+                    status = "" if estimate_agrees else "  outside tolerance"
+                    print(f"      {label}[{j}] Python {prow[col]:.8g}, MATLAB {mrow[col]:.8g}{status}")
+                    ok = ok and bool(estimate_agrees)
+    print("Within comparison tolerances." if ok else "One or more differences exceed the comparison tolerances.")
+    return ok
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="./output")
-    parser.add_argument("--parallel", action="store_true")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", help="use a Python fit in this folder, fitting if needed")
+    parser.add_argument("--parallel", action="store_true", help="use a parallel Python fit with --output")
+    parser.add_argument("--save-python", type=Path, help="write the Python reference table to this path")
+    parser.add_argument("--matlab-reference", type=Path, help="quickstart_matlab_reference.mat from MATLAB")
     args = parser.parse_args()
-
-    area, origin = 52, "05-11-2020"
     opts = sp.options()
-    names = sp.OutputNames(opts, area, origin, args.output)
-    if not os.path.isfile(names.ranked_mat(opts.topmodelsx)):
-        sp.Run_Fit_subepidemicFramework(area, origin, options=opts, fit_settings=dict(useParallel=args.parallel),
-                                        output_dir=args.output, plot=False)  # fmt: skip
-        sp.shutdown_pool()
-
-    abc = sp.load_mat(names.abc_mat())
-    RMSES = np.asarray(abc.RMSES, dtype=float)
-    PS = np.asarray(abc.PS, dtype=float)
-
-    from subepipredict.utils import num2str
-
-    lines = []
-    lines.append("Quick start (U.S. daily COVID-19 deaths, column 52, data to 05-11-2020; method1 = 3, flag1 = 1,")
-    lines.append("up to 2 sub-epidemics, 20 start points, random seed 1): MATLAB reference figures against the Python port.")
-    lines.append("")
-    lines.append("Ranked models")
-    lines.append("  rank  sub-epidemics   C_thr MATLAB   C_thr Python     AICc MATLAB    AICc Python   AICc Python (full)")
-    ok = True
-    for k in range(4):
-        thr = num2str(RMSES[k, 1])
-        aicc = "%.6g" % RMSES[k, 2]
-        same = thr == MATLAB_THRESHOLDS[k] and aicc == MATLAB_AICC[k] and int(RMSES[k, 0]) == 2
-        ok = ok and same
-        lines.append("  %4d  %13d   %12s   %12s   %13s  %13s   %.4f   %s" % (
-            k + 1, RMSES[k, 0], MATLAB_THRESHOLDS[k], thr, MATLAB_AICC[k], aicc, RMSES[k, 2], "same" if same else "DIFFERENT"))
-    lines.append("")
-    lines.append("Estimates of ranked model 1 (three significant digits, as in the titles of the parameter figure)")
-    lines.append("  parameter      MATLAB      Python   Python (full)")
-    P = PS[0]
-    values = {"r_1": P[0], "r_2": P[1], "p_1": P[2], "p_2": P[3], "a_1": P[4], "a_2": P[5], "K_1": P[6], "K_2": P[7]}
-    for name, matlab in MATLAB_RANK1.items():
-        python = _localNumber(values[name])
-        relative = abs(values[name] - float(matlab)) / float(matlab)
-        same = python == matlab
-        note = "same" if same else ("differs by %.2g%% (last digit shown)" % (100 * relative))
-        ok = ok and relative < 2e-3
-        lines.append("  %-9s %11s %11s   %-14.8g %s" % (name, matlab, python, values[name], note))
-    lines.append("")
-    lines.append("Result: %s" % ("the ranking and the estimates agree with the MATLAB figures."
-                                 if ok else "differences beyond the last digit shown; see above."))
-    text = "\n".join(lines)
-    print(text)
-    with open(os.path.join(HERE, "quickstart_vs_matlab.txt"), "w") as fh:
-        fh.write(text + "\n")
-    return 0 if ok else 1
+    signature = sp.subepidemicFitSignature()
+    if args.output:
+        names = quickstart_fit(args.output, args.parallel)
+        python = component_table(sp.load_mat(names.abc_mat()), opts.topmodelsx)
+    else:
+        if signature.fitRevision != "m5":
+            parser.error("The bundled table is revision m5. Supply --output to use a current Python fit.")
+        python = np.loadtxt(PYTHON_REFERENCE, delimiter=",", skiprows=1, ndmin=2)
+    if args.save_python:
+        np.savetxt(args.save_python, python, delimiter=",", header=",".join(COLUMNS), comments="", fmt="%.17g")
+    if not args.matlab_reference:
+        for row in python[python[:, 4] == 1]:
+            print(f"Python rank {row[0]:.0f}: components {row[1]:.0f}, threshold {row[2]:.4f}, AICc {row[3]:.6f}")
+        print("Supply --matlab-reference to compare the MATLAB run.")
+        return 0
+    matlab = sp.load_mat(str(args.matlab_reference))
+    expected = {"rngSeed": 1, "area": 52, "B": opts.B, "starts": opts.numstartpoints, "flag": opts.flag1}
+    if (matlab.get("fitRevision") != signature.fitRevision or matlab.get("origin") != "05-11-2020"
+            or any(k not in matlab or scalar(matlab[k]) != value for k, value in expected.items())):
+        parser.error("MATLAB reference revision or quick-start settings differ. Run make_readme_figures.")
+    if matlab.RMSES.shape[0] != opts.topmodelsx:
+        parser.error("MATLAB reference contains a different number of ranks.")
+    return 0 if compare(python, component_table(matlab, opts.topmodelsx)) else 1
 
 
 if __name__ == "__main__":

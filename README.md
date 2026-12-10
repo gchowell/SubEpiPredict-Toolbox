@@ -24,7 +24,7 @@ if ~isfolder('output'), mkdir('output'); end
 which options -all
 ```
 
-The first result should be the toolbox's own `options.m`. Fitting uses Optimization Toolbox (`fmincon`), Global Optimization Toolbox (`MultiStart`), and Statistics and Machine Learning Toolbox. Parallel Computing Toolbox is optional. The shipped settings request a parallel pool and fall back to serial fitting if the pool cannot start. To select serial fitting directly, set `U.useParallel = false;` in [options_fit_settings.m][overrides]. The bundled figures were generated with MATLAB R2024a Update 6.
+The first result should be the toolbox's own `options.m`. Fitting uses Optimization Toolbox (`fmincon`), Global Optimization Toolbox (`MultiStart`), and Statistics and Machine Learning Toolbox. Parallel Computing Toolbox is optional. The shipped settings request a parallel pool and fall back to serial fitting if the pool cannot start. To select serial fitting directly, set `U.useParallel = false;` in [options_fit_settings.m][overrides]. The [figure settings](docs/images/README_figures_info.txt) record the MATLAB release and fitting method used for the bundled figures.
 
 ### 2. Fit and forecast
 
@@ -71,7 +71,7 @@ Code `0` is the baseline, `1` is the best AICc-ranked fit, and `102` is the ense
 
 ![Four ranked fits to U.S. daily deaths, with bootstrap simulations, component trajectories, and residuals](docs/images/model_fit.png)
 
-*All four models in the bundled figure have two components. Their onset thresholds differ, and the components peak at different times even where the total fits look similar. Run `plotFit_subepidemicFramework(areaColumn, origin)` to inspect these panels and write the parameter diagnostics.*
+*The [figure settings](docs/images/README_figures_info.txt) identify the fit shown. All four models in the bundled figure have two components. Their onset thresholds differ, and the components peak at different times even where the total fits look similar. Run `plotFit_subepidemicFramework(areaColumn, origin)` to inspect these panels and write the parameter diagnostics.*
 
 ## Use your own data
 
@@ -296,21 +296,13 @@ To estimate the effective reproduction number, choose a gamma, exponential, or f
 
 ## Regenerating the figures
 
-The six reference figures use fit revision `m3`, seed `1`, four ranked models, and a 30-day forecast. Fit revision `m4` changes only fits with `flag1 = 2`, so it gives the same figures. Revision `m5` refits the quick start using the conditional negative-binomial likelihood, so the historical figures and current estimates can differ. To export the six panels from your fit, run these commands in order. Each plotter closes the previous figures. [Figure settings](docs/images/README_figures_info.txt)
+The [figure settings](docs/images/README_figures_info.txt) record the revision, fitting method and forecast horizon for the displayed MATLAB panels. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. From the MATLAB code folder, run:
 
 ```matlab
-plotFit_subepidemicFramework(areaColumn, origin);
-print(figure(301 + size(ranked,1)), fullfile('output','model_fit.png'), '-dpng');
-print(figure(301), fullfile('output','parameters.png'), '-dpng');
-
-plotRankings_subepidemicFramework(areaColumn, origin);
-print(figure(99), fullfile('output','rankings.png'), '-dpng');
-print(figure(100), fullfile('output','ranking_profiles.png'), '-dpng');
-
-plotForecast_subepidemicFramework(areaColumn, origin, 30, weightCode);
-print(figure(10), fullfile('output','ranked_forecasts.png'), '-dpng');
-print(figure(500), fullfile('output','ensembles.png'), '-dpng');
+make_readme_figures
 ```
+
+The function refits the quick start, checks the four held-out observations and baseline MAE, and saves all six PNGs and an updated settings record in `docs/images/`. It uses equal ensemble weights and extends the forecast to 30 days for the figures. It writes the current MATLAB rankings and parameter estimates to `output/quickstart_matlab_reference.mat` for comparison with Python.
 
 [Model rankings](docs/images/rankings.png) · [Component profiles](docs/images/ranking_profiles.png) · [Parameter distributions](docs/images/parameters.png) · [Ranked forecasts](docs/images/ranked_forecasts.png)
 
@@ -328,7 +320,7 @@ The fit and forecast plotters write to the same ranked calibration-score CSV. To
 | The fitter skips a series or retains fewer ranks than requested | Check the retained observations and the candidate diagnostics for inactive components or insufficient data for AICc |
 | An older fit warns that its parameter bounds were rebuilt | The identifiability report uses the current bounds when the saved fit lacks them. Rerun the fit with the intended bounds before interpreting bound-relative diagnostics. |
 | A logistic, Richards, or Gompertz fit differs from one saved before fit revision `m2` | The default interval for `r` changed for these three models. Set `U.rBoundsByKernel = false` to reproduce the earlier fit. Fits with `flag1` 0, 1, or 2 are unaffected. |
-| An AICc differs from the value of an earlier run or of the reference figures (fit revision `m3`) | The AICc is now the complete likelihood of the calibration points after the first one, the same quantity as in GrowthPredict and QuantDiffForecast. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include `sum(log(y!))` (before: twice the objective without it, about -1.09e6 in the quick start). The first point is not counted, because the model starts at the first observation and every fitted curve passes through it: the sample size is `n - 1`, and its residual, which is not zero when least squares is fitted to a moving average, is left out. Least squares counts the residual variance as a parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change; AICc values are not comparable with earlier ones. Within one run the constants are the same for every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation. The rolling forecast fits again a date saved before `m3`. The reference figures were made again with fit revision `m3` (2026-12-05): the four ranked models are the same, in the same order, with AICc 892.158, 893.687, 895.603 and 895.667 (before: -1.09196e+06 for all four). |
+| An AICc differs from a historical run | The AICc is now the complete likelihood of the calibration points after the first one, the same quantity as in GrowthPredict and QuantDiffForecast. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include `sum(log(y!))` (before: twice the objective without it, about -1.09e6 in the quick start). The first point is not counted, because the model starts at the first observation and every fitted curve passes through it: the sample size is `n - 1`, and its residual, which is not zero when least squares is fitted to a moving average, is left out. Least squares counts the residual variance as a parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change; AICc values are not comparable with earlier ones. Within one run the constants are the same for every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation. The rolling forecast fits again a date saved before `m3`. Historical results from revision `m3` are archived in the [December 5 comparison](python/docs/validation/quickstart_vs_matlab.txt). Read the figure settings for the revision and objective used by the displayed plots. |
 | A generalized Richards fit (`flag1 = 2`) differs from one saved before fit revision `m4` | The model is now `r C^p (1 − (C/K)^a)`, with the exponent `a` on `C/K`, as in GrowthPredict. With `p = 1` it is the Richards model (`flag1 = 4`) and with `a = 1` the generalized logistic model (`flag1 = 1`). Before, it was `r C^p (1 − C/K)^a`, a different curve for `a ≠ 1`: estimates of `a`, `r`, and `K` from the two forms are not comparable, and the earlier form is no longer available. Fits with any other `flag1` do not change. The rolling forecast fits again a date saved before `m4`. |
 | `fracUB` is high for `r` in a logistic or Gompertz fit | The estimates reached the upper end of `rRateBounds`, 10 per time step by default. Widen it with `U.rRateBounds` and refit. |
 | Ranks change with the seed | Increase `numstartpoints` and compare AICc differences across fits. Increase `B` when the bootstrap interval endpoints vary |
@@ -346,7 +338,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. For the quick start, the port ranks the same four models as the MATLAB reference figures, and its estimates of ranked model 1 agree with those figures in the three digits shown, except that p₁ reads 0.825 instead of 0.826. Bootstrap intervals and forecast scores differ from MATLAB's as two random seeds do. The [Python README](python/README.md) lists the differences and how the port was tested.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) reports the Python reference rankings and explains how to compare them with the full-precision export from the matching MATLAB run. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 
