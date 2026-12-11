@@ -338,9 +338,15 @@ if getperformance
 
 else
 
-    RMSECS_model1=NaN; MSECS_model1=NaN; MAECS_model1=NaN;  PICS_model1=NaN; MISCS_model1=NaN; RMSEFS_model1=NaN; MSEFS_model1=NaN; MAEFS_model1=NaN; PIFS_model1=NaN; MISFS_model1=NaN;
+    % No later observations: the forecast is not scored, but the calibration
+    % scores need only the calibration data. (They were NaN before, so the file
+    % performance-calibration-Ensemble-... of a forecast issued without scores
+    % was empty.) The forecast scores stay NaN.
+    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1]=computeforecastperformance(data1,data1,curvesforecasts1,curvesforecasts2,0,ensWeights1,ensWeights2);
 
-    WISC=NaN;
+    RMSEFS_model1=NaN; MSEFS_model1=NaN; MAEFS_model1=NaN; PIFS_model1=NaN; MISFS_model1=NaN;
+
+    WISC=computeWIS(data1,data1,curvesforecasts2,0,ensWeights2);
 
     WISFS=NaN;
 

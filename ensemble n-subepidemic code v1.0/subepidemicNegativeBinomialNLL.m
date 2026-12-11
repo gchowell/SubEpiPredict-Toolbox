@@ -15,7 +15,7 @@ function nll = subepidemicNegativeBinomialNLL(y,mu,alpha,d,method)
 %   round the entire series. Fractional data with this convention do not define
 %   a standard NB count likelihood. At floating-point integer boundaries, the
 %   floor convention is explicit; platform-dependent colon endpoint rounding
-%   is not emulated. See NB_LIKELIHOOD_PATCH.md.
+%   is not emulated.
 %
 %   MU must be strictly positive: the calling wrappers retain their existing
 %   zero-to-0.001 replacement and all-zero-trajectory penalty. Invalid numeric

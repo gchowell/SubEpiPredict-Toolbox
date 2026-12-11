@@ -6,6 +6,10 @@ function totinc=plot_nsubepidemic(flag1_pass,r_pass,p_pass,a_pass,K_pass,npatche
 
 % Plot model simulation with a specific set of parameter values provided by
 % the user
+% flag1_pass selects the growth model, as in options.m: 0 generalized growth
+% (r, p), 1 generalized logistic (r, p, K), 2 generalized Richards (r, p, a, K),
+% 3 logistic (r, K), 4 Richards (r, a, K), 5 Gompertz (r, K). Pass [] for a
+% parameter the model does not have.
 % Optional tenth argument: onset_fixed_pass (0=asynchronous, 1=synchronous).
 % Pass this explicitly when reproducing a fitted model, especially at a zero
 % threshold. Nine-argument calls retain the historical threshold-based mode
@@ -61,6 +65,26 @@ p1=ones(npatches,1);
 K1=ones(npatches,1);
 
 switch flag1
+
+    case 0
+
+        if exist('r_pass','var')==1 & isempty(r_pass)==0
+            r1=r_pass;
+        else
+            'r value is required'
+            return
+        end
+
+        if exist('p_pass','var')==1 & isempty(p_pass)==0
+            p1=p_pass;
+        else
+            'p value is required'
+            return
+        end
+
+        model_name1='Generalized Growth Model';
+
+        params=[r1 p1];
 
     case 1
 
@@ -120,13 +144,6 @@ switch flag1
             return
         end
 
-        if exist('q_pass','var')==1 & isempty(q_pass)==0
-            q1=q_pass;
-        else
-            'q value is required'
-            return
-        end
-
         model_name1='Generalized Richards Model';
 
         params=[r1 p1 a1 K1];
@@ -146,13 +163,6 @@ switch flag1
             'K value is required'
             return
 
-        end
-
-        if exist('q_pass','var')==1 & isempty(q_pass)==0
-            q1=q_pass;
-        else
-            'q value is required'
-            return
         end
 
         model_name1='Logistic Growth Model';
@@ -183,16 +193,34 @@ switch flag1
 
         end
 
-        if exist('q_pass','var')==1 & isempty(q_pass)==0
-            q1=q_pass;
-        else
-            'q value is required'
-            return
-        end
-
         model_name1='Richards Model';
 
         params=[r1 a1 K1];
+
+    case 5
+
+        if exist('r_pass','var')==1 & isempty(r_pass)==0
+            r1=r_pass;
+        else
+            'r value is required'
+            return
+        end
+
+        if exist('K_pass','var')==1 & isempty(K_pass)==0
+            K1=K_pass;
+        else
+            'K value is required'
+            return
+
+        end
+
+        model_name1='Gompertz Model';
+
+        params=[r1 K1];
+
+    otherwise
+
+        error('SubEpiPredict:InvalidModelFlag','flag1 must be an integer from 0 to 5.');
 
 end
 

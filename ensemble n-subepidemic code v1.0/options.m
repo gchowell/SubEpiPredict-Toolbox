@@ -9,9 +9,11 @@
 % 20 start points, 4 top models, B = 40. These are the settings of the options.m
 % shipped at commit a185cb3; nothing below this note differs from that file.
 %
-% To use: copy this file over options.m in the code folder. Keep the shipped
-% options_fit_settings.m (random seed 1). Call the forecast with a horizon of 30
-% and weight code -1, as in the README section "Regenerating the figures".
+% This file is the active options.m of the quick start. To regenerate the
+% figures, keep it and the shipped options_fit_settings.m (random seed 1) and
+% run make_readme_figures, which calls the forecast with a horizon of 30 and
+% weight code -1 (README section "Regenerating the figures"). To return to these
+% settings after trying an example from examples/, restore this file.
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease, datatype, DT, datevecfirst1, datevecend1, numstartpoints, topmodelsx, B, flag1] = options
 
