@@ -93,9 +93,9 @@ For cumulative data, the fitter uses `[C(1); diff(C)]`. If the first total inclu
 | Goal | `getperformance` | Required data and result |
 |---|---:|---|
 | Issue a forecast | `0` | Supply the fitting snapshot. The forecast CSV contains predictions, with `NaN` for future observations. Forecast-score arrays are empty. |
-| Score a historical forecast | `1` | Also supply a later snapshot covering the full horizon, with the same first date and columns. Before fitting, set `datevecend1` in `options.m` to the date in that file's name. The toolbox exports predictions and scores. |
+| Score a historical forecast | `1` | Also supply a later snapshot covering the full horizon, with the same first date and columns. Set `datevecend1` in `options.m` to the date in that file's name. The toolbox exports predictions and scores. |
 
-With these settings in place, call `Run_Fit_subepidemicFramework()` and then `plotForecast_subepidemicFramework()`. A vector of columns can be passed to the fit driver to fit each series independently. Forecast one column at a time. You can select a later verification snapshot after fitting by updating `datevecend1`. The forecast driver checks the row count against the snapshot date, accounting for rows trimmed before fitting. Weekly reporting stamps can fall between the final observation and the next weekly target. If the verification snapshot contains no future targets, the driver issues predictions with missing observations and empty forecast scores. If it covers only part of the requested horizon, shorten the horizon for scoring or use `getperformance = 0` to issue the full horizon.
+With these settings in place, call `Run_Fit_subepidemicFramework()` and then `plotForecast_subepidemicFramework()`. A vector of columns can be passed to the fit driver to fit each series independently. Forecast one column at a time. The forecast driver reads `datevecend1` each time it runs, so you can select a later verification snapshot after fitting without fitting again. The forecast driver checks the row count against the snapshot date, accounting for rows trimmed before fitting. Weekly reporting stamps can fall between the final observation and the next weekly target. If the verification snapshot contains no future targets, the driver issues predictions with missing observations and empty forecast scores. If it covers only part of the requested horizon, shorten the horizon for scoring or use `getperformance = 0` to issue the full horizon.
 
 **Singapore SARS example.** Use the settings in `examples/options_SARSsingapore2003.m` as the active `options.m`. The series starts February 25, 2003. The full 70-day fit ends May 5 and gives an unscored forecast for May 6–9. To score a four-day forecast, use the included 56-day April 21 snapshot. The May 5 file supplies the April 22–25 counts of 2, 1, 1 and 1.
 
@@ -106,7 +106,7 @@ Run_Fit_subepidemicFramework(1,'04-21-2003');
 
 **Example using annual data.** The repository includes 21 annual COPD death counts for CHATHAM, 2000–2020. The matching settings use `DT = 365`, `outbreakx = 1`, and `cumulative1 = 0`. To try this example in a working copy, use the contents of `examples/options_copd.m` as `options.m` and set `getperformance = 0` in `options_forecast.m` to forecast beyond 2020. The drivers read the active files named `options.m` and `options_forecast.m`. Settings for the other bundled datasets are in the code folder's [examples][examples] folder. [COPD settings][copd-options] · [Annual data][copd-data]
 
-**Calibration window.** The fitter uses up to the last `calibrationperiod1` rows, starting at the first positive count in that window. The default example requests 90 observations and uses all 75 available. A multi-component search needs at least 10 retained observations. A candidate with `k` parameters needs more than `k + 1` observations for a finite AICc.
+**Calibration window.** The fitter uses up to the last `calibrationperiod1` rows, starting at the first positive count in that window. The default example requests 90 observations and uses all 75 available. A multi-component search needs at least 10 retained observations. A candidate with `k` parameters needs more than `k + 2` retained observations for a finite AICc, because the first observation sets the initial condition and is not counted.
 
 ## Model settings
 
@@ -164,7 +164,7 @@ Select both `method1` and `dist1` explicitly for least squares (0) or least abso
 
 `numstartpoints` controls the candidate search. The default uses an accepted solution from the preceding threshold as a starting point when available. A search without this starting point uses `firstThresholdStartFactor = 3` times the usual number of starts. `bootstrapStarts` controls additional starts for each bootstrap refit. [Annotated settings example][settings-example]
 
-To plot a three-component generalized logistic curve with a specified onset threshold, run the example below from the code folder. [Simulation function][simulator]
+To plot a three-component generalized logistic curve with a specified onset threshold, run the example below from the code folder. The arguments are `flag1`, `r`, `p`, `a`, `K`, the number of components, the onset threshold, the initial count, the duration, and `onset_fixed`. Pass `[]` for a parameter the chosen model does not have. [Simulation function][simulator]
 
 ```matlab
 plot_nsubepidemic(1, [0.18 0.18 0.18], [0.98 0.98 0.98], [], ...
@@ -229,7 +229,7 @@ end
 ```
 
 - **Which data entered the fit?** For the selected column, snapshot code `2` means the existing file matches the later series through the origin, and `3` means it differs. Both use the existing file. Code `1` means the runner wrote a missing file by truncating the later snapshot. Such a file can include reporting revisions made after the origin. The three supplied snapshots above match the later series in column 52.
-- **Which fits were reused?** The runner checks fit revision, settings and completeness. If observations are replaced under the same filename, or the evaluation date changes, pass `'refit', true`. By default the first replaced fit files are backed up in `output/replaced-by-rolling/`. With `'quiet', true`, per-origin logs are written to `output/`.
+- **Which fits were reused?** The runner checks fit revision, settings and completeness. If observations are replaced under the same filename, pass `'refit', true`. A change of `datevecend1` alone needs no refit: the saved fits are forecast again and scored against the new file. By default the first replaced fit files are backed up in `output/replaced-by-rolling/`. With `'quiet', true`, per-origin logs are written to `output/`.
 - **How should scores be compared?** `R.scoresFile` contains one row per scored origin, model and horizon. `R.summaryFile` reports mean WIS for leads 1 through *h* and for lead *h* alone. The ratio of mean WIS compares paired origins. The typical ratio is the geometric mean of positive paired ratios. A tie counts as half a win in the share of origins with better WIS. Use the `dates` column to see how many origins contributed to each model and horizon. Nearby origins can share targets. [Rolling forecast][rolling] · [Summary calculations][rolling-summary]
 
 ## Parameter identifiability
@@ -271,9 +271,10 @@ Look in the code folder's `output/`. In the patterns below, `k` is the rank of a
 | Parameter summaries and identifiability | `param-*-ranked(k)-*.csv`, `PII-ranked(k)-*.csv`, `PII-topRanked-*.csv` | Fit plotter |
 | Observations, predictive median, 95% limits | `ranked(k)-*.csv`, `Ensemble(k)-*.csv` | Forecast plotter |
 | 23 predictive quantiles from 0.01 through 0.99 | `quantile-ranked(k)-*.csv`, `quantileTimes-Ensemble(k)-*.csv` | Forecast plotter |
+| Weight, AICc and calibration WIS of each ensemble member | `ensemble-weights(k)-*.csv` | Forecast plotter |
 | Calibration and forecast scores | `performance-calibration-*.csv`, `performance-forecasting-*.csv`. The `byHorizon` forecast file includes the baseline | Fit and forecast plotters |
 | Propagated trajectories and simulated observations | `Forecast-modifiedLogisticPatch-*.mat` (set `deletetempfiles = 0` to keep) | Forecast plotter |
-| Performance across origins | `rolling-forecast-scores-*.csv`, `rolling-forecast-summary-*.csv` | Rolling forecast |
+| Performance across origins | `rolling-forecast-scores-*.csv`, `rolling-forecast-summary-*.csv`, and one `rolling-log-*.txt` per origin with `'quiet', true` | Rolling forecast |
 | Sequential doubling times and effective reproduction number | `doublingTimes-*.csv`, `Rt-ranked(k)-*.csv` | Fit or forecast plotter for doubling times, `plotReproductionNumber` for reproduction numbers |
 
 The point-forecast and quantile CSVs contain calibration rows followed by forecast rows. Their last `horizon` rows are the forecasts. Daily and weekly point-forecast files include calendar dates. For annual data, ranked and ensemble trajectories use the calendar `year` as the target key. Annual quantile files also include `year` after the quantile columns. A four-year forecast following 2020 has target years 2021–2024. Forecasts can be joined directly to an annual verification CSV with columns `year,data`.
@@ -295,6 +296,10 @@ Doubling times are measured from the first cumulative count in the fitted window
 To estimate the effective reproduction number, choose a gamma, exponential, or fixed generation interval in [options_Rt.m][rt-options], then run `plotReproductionNumber` after fitting. The script reads saved fits and clears the workspace and open figures on entry. Express the mean in observation steps and the variance in squared steps. For weekly data, divide a mean in days by 7 and a variance in days squared by 49. Early estimates are blank until the available history covers `minGIcoverage` of the generation-interval distribution.
 
 </details>
+
+### Interpreting AICc exports
+
+The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`. Their sum is AICc. The penalty is 2k + 2k(k+1)/(n_eff−k−1), where k counts estimated quantities and n_eff counts informative observations. Compare fits on the same response, observation rows and initial-condition convention. The ranking CSV includes both components for each candidate saved by this revision. When re-exporting an older screen, the stored AICc total and relative likelihood remain available. Refit to populate the two component columns.
 
 ## Regenerating the figures
 
@@ -399,7 +404,3 @@ SubEpiPredict is distributed under the [GNU General Public License v3.0](LICENSE
 [copd-options]: ensemble%20n-subepidemic%20code%20v1.0/examples/options_copd.m
 [examples]: ensemble%20n-subepidemic%20code%20v1.0/examples/README.md
 [copd-data]: ensemble%20n-subepidemic%20code%20v1.0/input/yearly-copd-deaths-CHATHAM-12-31-2020.txt
-
-## Interpreting AICc exports
-
-The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`. Their sum is AICc. The penalty is 2k + 2k(k+1)/(n_eff−k−1), where k counts estimated quantities and n_eff counts informative observations. Compare fits on the same response, observation rows and initial-condition convention. The ranking CSV includes both components for each candidate saved by this revision. When re-exporting an older screen, the stored AICc total and relative likelihood remain available. Refit to populate the two component columns.

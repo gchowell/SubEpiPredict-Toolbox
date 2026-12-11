@@ -1,8 +1,17 @@
 # Changelog
 
-One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `subepipredict.__version__`, and each version has a Git tag of the same name with a leading `v` (for example `v2.1.0`).
+One version number covers the MATLAB toolbox and the Python port. It is recorded in [`CITATION.cff`](CITATION.cff), `python/pyproject.toml` and `subepipredict.__version__`, and each version has a Git tag of the same name with a leading `v` (for example `v2.1.0`; the tag of 2.0.1 is `2.0.1`, without the `v`).
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
+
+## Unreleased
+
+No change to fitted numbers (the fit revision stays m5).
+
+- Example data. The measles (SC) and coronavirus-wastewater files no longer begin with a column of dates written as text, so every bundled file is a header-free numeric matrix; `options_measles_SC` now reads column 1 and `options_covid_wastewater` column 4 (South), the same series as before. Four files are named by the date of their last row, as the forecast driver requires: Congo Ebola (`12-07-2022`), the two YouTube series (`03-26-2020`, `04-25-2020`) and acute lung injury (`02-09-2020`, with the first date corrected to 2019-03-31). `testExampleSnapshots.m` and the Python tests check every example.
+- A forecast issued without scores (`getperformance = 0`, or no later observations) now reports the calibration scores of the ensembles; they were NaN.
+- `plot_nsubepidemic.m` draws all six growth models. It returned without a curve for models 2, 3 and 4 and had no case for 0 and 5.
+- README: a candidate with `k` parameters needs more than `k + 2` observations for a finite AICc (it said `k + 1`); `datevecend1` can be changed after fitting; the AICc export columns are described with the output files.
 
 ## 2.1.0 — 2026-12-10 (fit revision m5)
 

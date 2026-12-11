@@ -118,27 +118,31 @@ EXAMPLES = ["options", "options_covid", "options_tutorial", "options_SARSsingapo
             "options_copd", "options_diabetes", "options_yearly"]  # fmt: skip
 
 
-# Two bundled example files begin with a column of dates written as text
-# (9/21/25, 01/01/2022), so they are not numeric matrices.
-DATE_COLUMN_FILES = {"options_measles_SC", "options_covid_wastewater"}
-
-
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_every_example_passes_the_checks_and_finds_its_data(name, input_dir):
     o = getattr(sp, name)()
     sp.subepidemicCheckSettings(o)
-    from subepipredict.utils import data_file_name, load_matrix
+    from subepipredict.io import check_snapshot
+    from subepipredict.utils import data_file_name, datenum, load_matrix
 
     filename = data_file_name(o.cumulative1, o.cadtemporal, o.caddisease, o.datatype, o.cadregion, o.caddate1)
     path = os.path.join(input_dir, filename)
     assert os.path.isfile(path), filename
-    if name in DATE_COLUMN_FILES:
-        with pytest.raises(SubEpiPredictError) as e:
-            load_matrix(path)
-        assert identifier_of(e) == "SubEpiPredict:DataFileNotNumeric" and filename in e.value.message
-        return
-    data = load_matrix(path)
+    data = load_matrix(path)  # every bundled file is a header-free numeric matrix
     assert data.shape[1] >= o.outbreakx and data.shape[0] >= 10
+    # The forecast driver stops with SubEpiPredict:SnapshotDateMismatch unless the
+    # number of rows is the one the file stamp and the first date imply.
+    check_snapshot(o.datevecfirst1, datenum(o.caddate1), o.DT, data.shape[0])
+
+
+def test_a_file_with_a_date_column_is_refused(tmp_path):
+    from subepipredict.utils import load_matrix
+
+    path = tmp_path / "weekly-flu-cases-X-01-08-2022.txt"
+    path.write_text("01/01/2022\t3\n01/08/2022\t5\n")
+    with pytest.raises(SubEpiPredictError) as e:
+        load_matrix(str(path))
+    assert identifier_of(e) == "SubEpiPredict:DataFileNotNumeric" and path.name in e.value.message
 
 
 def test_check_settings_lists_every_problem():

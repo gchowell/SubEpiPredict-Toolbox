@@ -428,7 +428,6 @@ def getensemblesubepidemicmodels(
     )  # fmt: skip
 
     forecastFile = names.csv("Ensemble(%s)" % num2str(last), forecastingperiod, weight_type1, "weighttype")
-    nan = np.nan
     empty = np.zeros((0, 2))
     if getperformance:
         horizonScored = int(forecastingperiod * getperformance)
@@ -451,7 +450,14 @@ def getensemblesubepidemicmodels(
         )
         WISC, WISFS, _, _ = computeWIS(data1, datalatest2, curvesforecasts2, horizonScored, ensWeights2)
     else:
-        RMSECS = MSECS = MAECS = PICS = MISCS = WISC = nan
+        # No later observations: the forecast is not scored, but the calibration
+        # scores need only the calibration data. (They were NaN before, so the
+        # file performance-calibration-Ensemble-... of a forecast issued without
+        # scores was empty.)
+        RMSECS, MSECS, MAECS, PICS, MISCS = computeforecastperformance(
+            data1, data1, curvesforecasts1, curvesforecasts2, 0, ensWeights1, ensWeights2
+        )[:5]
+        WISC = computeWIS(data1, data1, curvesforecasts2, 0, ensWeights2)[0]
         RMSEFS = MSEFS = MAEFS = PIFS = MISFS = WISFS = empty
         observed = np.concatenate([data1[:, 1], np.full(int(forecastingperiod), np.nan)])
 

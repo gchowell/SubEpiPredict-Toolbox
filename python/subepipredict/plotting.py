@@ -801,9 +801,7 @@ def plot_nsubepidemic(
     Returns ``totinc``, the total incidence curve. The components are drawn in
     color and their sum in black.
 
-    The MATLAB function draws the generalized logistic model only: for the
-    other models it asks for an argument ``q_pass`` that does not exist and
-    returns without a curve. The port draws every model.
+    All six growth models are drawn, as in MATLAB.
     """
 
     def given(v):

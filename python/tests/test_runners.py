@@ -302,6 +302,10 @@ def test_forecast_without_scores_and_with_kept_curves(fitted):
     path = os.path.join(out, "ranked(1)-onsetfixed-0-flag1-3-method-0-dist-0-horizon-7-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv")
     names_, table = readtable(path)
     assert table.shape == (37, 11) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
+    # The calibration scores of the ensembles need no later observations (they were NaN in a run without scores).
+    names_, calibration = readtable(os.path.join(
+        out, "performance-calibration-Ensemble-onsetfixed-0-flag1-3-method-0-dist-0-horizon-7-weight_type--1-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv"))  # fmt: skip
+    assert calibration.shape == (2, 5) and np.all(np.isfinite(calibration))
     kept = files(out, "Forecast-modifiedLogisticPatch-*-forecastingperiod-7-rank-*.mat")
     assert len(kept) == 3
     saved = sp.load_mat(kept[0])

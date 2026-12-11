@@ -231,7 +231,7 @@ def options_SARSsingapore2003():
 def options_ebolaCongo1995():
     """``examples/options_ebolaCongo1995.m``: Ebola cases, Congo (daily, negative binomial)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="03-08-2023", cadregion="Congo", caddisease="Ebola",
+        cumulative1=0, outbreakx=1, caddate1="12-07-2022", cadregion="Congo", caddisease="Ebola",
         datatype="cases", DT=1, datevecfirst1=[2022, 8, 1], datevecend1=[2022, 8, 1], smoothfactor1=1,
         calibrationperiod1=129, method1=3, dist1=3, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
@@ -251,7 +251,7 @@ def options_ebolaUganda2022():
 def options_videoYoutube_Faded():
     """``examples/options_videoYoutube_Faded.m``: YouTube views of *Faded* (daily, least squares)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="01-01-2020", cadregion="World", caddisease="video_Faded",
+        cumulative1=0, outbreakx=1, caddate1="03-26-2020", cadregion="World", caddisease="video_Faded",
         datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2022, 5, 9], smoothfactor1=7,
         calibrationperiod1=86, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=6, topmodelsx=4,
         flag1=GLM, onset_fixed=0,
@@ -261,7 +261,7 @@ def options_videoYoutube_Faded():
 def options_videoYoutube_Uptown_Funk():
     """``examples/options_videoYoutube_Uptown_Funk.m``: YouTube views of *Uptown Funk* (daily, least squares)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="01-01-2020", cadregion="World", caddisease="video_UptownFunk",
+        cumulative1=0, outbreakx=1, caddate1="04-25-2020", cadregion="World", caddisease="video_UptownFunk",
         datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2022, 5, 9], smoothfactor1=7,
         calibrationperiod1=116, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=6, topmodelsx=4,
         flag1=GLM, onset_fixed=0,
@@ -281,7 +281,7 @@ def options_mpx():
 def options_measles_SC():
     """``examples/options_measles_SC.m``: measles cases, South Carolina 2026 (weekly, synchronous onsets)."""
     return Options(
-        cumulative1=0, outbreakx=2, caddate1="02-13-2026", cadregion="SC", caddisease="measles",
+        cumulative1=0, outbreakx=1, caddate1="02-13-2026", cadregion="SC", caddisease="measles",
         datatype="cases", DT=7, datevecfirst1=[2025, 9, 21], datevecend1=[2026, 2, 8], smoothfactor1=1,
         calibrationperiod1=10, method1=0, dist1=0, numstartpoints=20, B=40, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=1,
@@ -291,17 +291,17 @@ def options_measles_SC():
 def options_acutelunginjury():
     """``examples/options_acutelunginjury.m``: acute lung injury cases, USA (weekly, least squares)."""
     return Options(
-        cumulative1=0, outbreakx=1, caddate1="03-05-2020", cadregion="USA", caddisease="Acute_lung_injury",
-        datatype="cases", DT=7, datevecfirst1=[2020, 3, 31], datevecend1=[2020, 3, 5], smoothfactor1=1,
+        cumulative1=0, outbreakx=1, caddate1="02-09-2020", cadregion="USA", caddisease="Acute_lung_injury",
+        datatype="cases", DT=7, datevecfirst1=[2019, 3, 31], datevecend1=[2020, 2, 9], smoothfactor1=1,
         calibrationperiod1=46, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
 
 def options_covid_wastewater():
-    """``examples/options_covid_wastewater.m``: U.S. COVID-19 wastewater to 12-03-2022 (weekly, column 5)."""
+    """``examples/options_covid_wastewater.m``: U.S. COVID-19 wastewater to 12-03-2022 (weekly, column 4, South)."""
     return Options(
-        cumulative1=0, outbreakx=5, caddate1="12-03-2022", cadregion="USA", caddisease="coronavirus",
+        cumulative1=0, outbreakx=4, caddate1="12-03-2022", cadregion="USA", caddisease="coronavirus",
         datatype="wastewater", DT=7, datevecfirst1=[2022, 1, 1], datevecend1=[2024, 10, 12], smoothfactor1=1,
         calibrationperiod1=10, method1=0, dist1=0, numstartpoints=30, B=300, npatches_fixed=2, topmodelsx=3,
         flag1=GLM, onset_fixed=0,
