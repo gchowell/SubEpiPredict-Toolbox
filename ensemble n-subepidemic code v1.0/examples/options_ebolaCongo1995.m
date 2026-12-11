@@ -38,7 +38,7 @@ cumulative1=0; % flag to indicate if the data file contains cumulative incidence
 
 outbreakx=1;  % identifier for the spatial area/group of interest
 
-caddate1='03-08-2023';  % string indicating the data file date stamp in format: mm-dd-yyyy
+caddate1='12-07-2022';  % string indicating the data file date stamp in format: mm-dd-yyyy (date of the last of the 129 daily rows; the dates of this example are placeholders)
 
 cadregion='Congo'; % string indicating the geographic region of the time series contained in the file (e.g., Georgia, USA, World, Asia, Africa, etc.)
 

@@ -107,7 +107,7 @@ global calibrationperiod1 % Calibration period for the model
 % Example: 'daily-coronavirus-deaths-USA-05-11-2020.txt'
 
 cumulative1 = 0;        % Flag: 1 if data file contains cumulative counts; 0 otherwise
-outbreakx = 2;         % Identifier for the spatial area/group of interest
+outbreakx = 1;         % Identifier for the spatial area/group of interest (column 1 = weekly cases; the file no longer has a date column)
 caddate1 = '02-13-2026'; % Data file date stamp (format: mm-dd-yyyy)
 cadregion = 'SC';      % Geographic region of the time series (e.g., Georgia, USA, Asia)
 caddisease = 'measles'; % Name of the disease (e.g., coronavirus)

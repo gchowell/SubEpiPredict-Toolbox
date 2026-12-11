@@ -38,7 +38,7 @@ cumulative1=0; % flag to indicate if the data file contains cumulative incidence
 
 outbreakx=1;  % identifier for the spatial area/group of interest
 
-caddate1='03-05-2020';  % string indicating the data file date stamp in format: mm-dd-yyyy
+caddate1='02-09-2020';  % string indicating the data file date stamp in format: mm-dd-yyyy (date of the last of the 46 weekly rows)
 
 cadregion='USA'; % string indicating the geographic region of the time series contained in the file (e.g., Georgia, USA, World, Asia, Africa, etc.)
 
@@ -56,9 +56,9 @@ elseif DT==365
     cadtemporal='yearly';
 end
 
-datevecfirst1=[2020 03 31]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
+datevecfirst1=[2019 03 31]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
 
-datevecend1=[2020 03 05]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
+datevecend1=[2020 02 09]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
 
 % <============================================================================>
 % <============================Adjustments to data =================================>

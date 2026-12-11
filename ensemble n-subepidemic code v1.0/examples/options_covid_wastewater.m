@@ -36,8 +36,8 @@ global calibrationperiod1
 
 cumulative1=0; % flag to indicate if the data file contains cumulative incidence counts (cumulative1=1) or not (cumulative1=0)
 
-%2 = Midwest, 3 = National, 4 = Northeast, 5 = South 6 = West
-outbreakx=5;  % identifier for the spatial area/group of interest
+%1 = Midwest, 2 = National, 3 = Northeast, 4 = South, 5 = West (the files no longer have a date column)
+outbreakx=4;  % identifier for the spatial area/group of interest
 
 caddate1='12-03-2022';  % string indicating the data file date stamp in format: mm-dd-yyyy
 
