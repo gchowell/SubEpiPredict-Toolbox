@@ -23,6 +23,13 @@ for k = 0:numel(names)
         label = names{k}(1:end-2);
     end
     settings = str2func(label);
+    source = which(label);
+    if k > 0
+        % The examples must come from ./examples, not from an older copy that
+        % shadows them (the current folder comes before the path).
+        assert(strcmp(fileparts(source),exampleDir), ...
+            '%s is read from %s, not from ./examples. Remove or rename that copy.',label,source);
+    end
     [cumulative1,outbreakx,caddate1,cadregion,caddisease,datatype,DT,datevecfirst1] = settings();
     switch DT
         case 1
@@ -52,7 +59,14 @@ for k = 0:numel(names)
     assert(all(outbreakx >= 1 & outbreakx <= size(data,2)), ...
         '%s: outbreakx = %s, but %s has %d column(s).',label,mat2str(outbreakx),name,size(data,2));
     stamp = datevec(datenum(caddate1,'mm-dd-yyyy'));
-    subepidemicSnapshotRows(datevecfirst1,DT,stamp(1:3),size(data,1)); % error on a mismatch
+    try
+        subepidemicSnapshotRows(datevecfirst1,DT,stamp(1:3),size(data,1)); % error on a mismatch
+    catch problem
+        % Name the configuration and the file MATLAB used for it: an older copy
+        % elsewhere on the path, or in the current folder, takes its place.
+        error('SubEpiPredict:ExampleSnapshotMismatch','%s (settings read from %s), data file %s: %s', ...
+            label,source,name,problem.message);
+    end
     checked = checked + 1;
 end
 fprintf('Example data files and dates passed (%d configurations).\n',checked);
