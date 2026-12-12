@@ -35,8 +35,8 @@ assert(isequal(forecast.data(end-3:end), [1589; 1735; 1773; 1665]), 'Check four 
 stage = tempname(fullfile(codeDir,'output'));
 mkdir(stage);
 fit = plotFit_subepidemicFramework(area, origin);
-% The plotter returns a sparse table: its relative-likelihood column comes from
-% the sparse ranking of the screen. fprintf does not accept sparse input.
+% The plotter returns a full matrix. full() is kept so that the fprintf below
+% also accepts the sparse table returned by earlier versions of the plotter.
 fit = full(double(fit));
 assert(size(fit,1) == ranks, 'Inspect the fit output before publishing fewer than four ranks.');
 savePanel(stage, 301 + ranks, 'model_fit', [2200 900]);

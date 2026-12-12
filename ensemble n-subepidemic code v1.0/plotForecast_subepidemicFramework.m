@@ -852,7 +852,9 @@ if getperformance
     % <============================== Save file with top-ranked models' performance metrics =======================>
     % <=============================================================================================>
 
-    performanceTop=[topmodels1' MAEFSS(index2,4) MSEFSS(index2,4) PIFSS(index2,4) WISFSS(index2,4) AICc_rank1(:,2) relativelik_rank1(:,2)];
+    % full(): the AICc and relative-likelihood columns come from the sparse ranking
+    % of the screen, and a sparse result cannot be printed with fprintf or sprintf.
+    performanceTop=full(double([topmodels1' MAEFSS(index2,4) MSEFSS(index2,4) PIFSS(index2,4) WISFSS(index2,4) AICc_rank1(:,2) relativelik_rank1(:,2)]));
 
     T = array2table(performanceTop);
     T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS','AICc','RelativeLikelihood'};
