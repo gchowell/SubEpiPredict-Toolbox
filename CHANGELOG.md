@@ -11,6 +11,8 @@ No change to fitted numbers (the fit revision stays m5).
 - Example data. The measles (SC) and coronavirus-wastewater files no longer begin with a column of dates written as text, so every bundled file is a header-free numeric matrix; `options_measles_SC` now reads column 1 and `options_covid_wastewater` column 4 (South), the same series as before. Four files are named by the date of their last row, as the forecast driver requires: Congo Ebola (`12-07-2022`), the two YouTube series (`03-26-2020`, `04-25-2020`) and acute lung injury (`02-09-2020`, with the first date corrected to 2019-03-31). `testExampleSnapshots.m` and the Python tests check every example.
 - A forecast issued without scores (`getperformance = 0`, or no later observations) now reports the calibration scores of the ensembles; they were NaN.
 - `plot_nsubepidemic.m` draws all six growth models. It returned without a curve for models 2, 3 and 4 and had no case for 0 and 5.
+- `plotForecast_subepidemicFramework` and `plotFit_subepidemicFramework` return their score matrix (`ranked` in the README) as a full matrix. It was sparse, so printing a value with `fprintf` stopped with an error.
+- `testPointForecastMedians.m` no longer names variables `mae` and `mse`, which MATLAB read as the Deep Learning Toolbox functions where that toolbox is installed. `testExampleSnapshots.m` names the configuration and the settings file when a check fails, and refuses an example shadowed by an older copy.
 - README: a candidate with `k` parameters needs more than `k + 2` observations for a finite AICc (it said `k + 1`); `datevecend1` can be changed after fitting; the AICc export columns are described with the output files.
 
 ## 2.1.0 — 2026-12-10 (fit revision m5)
