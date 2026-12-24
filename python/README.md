@@ -75,15 +75,21 @@ plt.show()                                   # in an interactive session
   <img src="docs/images/ranking_profiles.png" alt="Four ranked two-sub-epidemic models of the quick start: components, their sum and the data" width="100%">
 </p>
 
-*The four top-ranked models of the quick start, drawn by the Python port (`plotRankings_subepidemicFramework`, figure 100): the sub-epidemic components (red, blue), their sum (black) and the daily deaths (circles). The [reference table](docs/validation/quickstart_python_m5.csv) gives the onset threshold, AICc and parameter estimates for each rank.*
+*Figure 100 shows the four highest-ranked fits on the original grid under revision `m5`. Red and blue curves show the two components, the black curve shows their sum, and circles mark observed deaths. The [reference table](docs/validation/quickstart_python_m5.csv) gives the onset threshold, AICc and parameter estimates for each rank.*
 
 <p align="center">
   <img src="docs/images/ensembles.png" alt="Ensemble forecasts of the quick-start fit, 30 days ahead" width="100%">
 </p>
 
-*Ensemble forecasts 30 days ahead with equal weights (`plotForecast_subepidemicFramework(52, '05-11-2020', 30, -1)`, figure 500): median (red), 95% prediction interval (gray), calibration data (black circles) and later observations (red circles).*
+*Figure 500 shows 30-day forecasts from equal-weight ensembles of the `m5` grid fits. The red line marks the predictive median and the gray band covers the central 95% of predictions. Black circles show the fitting data and red circles show later observations. To generate this view, run `sp.plotForecast_subepidemicFramework(52, '05-11-2020', 30, -1)` after fitting.*
 
-The other reference figures of the port are in [`docs/images`](docs/images): [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png). To regenerate all six from the bundled data, run `python -m subepipredict.make_readme_figures --parallel --output ./output-reference` from the Python folder. Starting with an empty output directory gives a fresh fit.
+The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
+
+To generate all six under `m7` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+
+```bash
+python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
+```
 
 ### Your own data
 
@@ -177,7 +183,7 @@ python -m pytest                   # full suite
 
 The Python tests check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS and rolling summaries, the moments of every error structure), the simulation against an event-driven solve of the coupled system, the error identifiers, and whole runs with small settings: fit, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, synchronous onsets, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits.
 
-Fit revision `m5` fits and bootstraps the negative binomial on rows 2 through *n* and counts free parameters when screening and ranking models. The regression tests in `tests/test_conditional_ranking.py` check dispersion against SciPy and compare the fitted AICc of logistic and fixed-*p* generalized logistic models. The corresponding MATLAB/Octave test is `testConditionalRanking.m`.
+Since revision `m5`, the toolbox has used rows 2 through *n* for negative-binomial fits and bootstrap refits, counting free parameters when screening and ranking models. The regression tests in `tests/test_conditional_ranking.py` check dispersion against SciPy and compare the fitted AICc of logistic and fixed-*p* generalized logistic models. The corresponding MATLAB/Octave test is `testConditionalRanking.m`.
 
 ### Reference fit and MATLAB comparison
 
@@ -190,13 +196,19 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 | 3 | 2 | 27361.7865 | 895.5789 |
 | 4 | 2 | 28501.8401 | 895.6431 |
 
-The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run. The current MATLAB comparison uses the file exported by `make_readme_figures`. From the Python folder, run:
+The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
+
+**Compare current fits under `m7`**
+
+First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
 ```bash
-python docs/validation/quickstart_vs_matlab.py --matlab-reference "../ensemble n-subepidemic code v1.0/output/quickstart_matlab_reference.mat"
+python docs/validation/quickstart_vs_matlab.py --output ./output-reference --parallel --matlab-reference "../ensemble n-subepidemic code v1.0/output/quickstart_matlab_reference.mat"
 ```
 
-The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates. To compare a new Python fit, supply `--output` and the directory used for the figure run, plus `--parallel` if the fit used parallel starts. Use `--save-python docs/validation/quickstart_python_m5.csv` with that same output directory to refresh the machine-readable table.
+The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
+
+Under `m7`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m7.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

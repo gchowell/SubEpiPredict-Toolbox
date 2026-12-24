@@ -6,7 +6,7 @@ SubEpiPredict fits epidemic curves and produces short-term probabilistic forecas
 
 [Quick start](#quick-start) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
-**New in v2.3.0** — Adaptive refinement now allows up to **10 rounds** per minimum. The original grid remains the default. Set `adaptiveThreshold` and `plotThresholdSensitivity` to true to save a two-panel figure showing how AICc changes with the threshold and the inferred onset. [Try the figure on bundled data without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
+**New in v2.3.0** — [See how the grid affects the estimated onset](#how-sensitive-is-the-second-onset). The original threshold grid remains the default. Optional refinement now allows up to **10 rounds** per local minimum. [Plot the included profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
 
 ## Quick start
 
@@ -43,7 +43,9 @@ Run_Fit_subepidemicFramework(areaColumn, origin);
     plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
 ```
 
-Run the fit on the first pass; the repository's `output/` folder ships empty. Once the current ranked fits exist, you can repeat the forecast call with a different horizon or weighting scheme. [Fit driver][fit-driver] · The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
+Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m7` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
+
+The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
 
 [Forecast driver][forecast-driver]
 
@@ -75,7 +77,17 @@ Code `0` is the baseline, `1` is the best AICc-ranked fit, and `102` is the ense
 
 ![Four ranked fits to U.S. daily deaths, with bootstrap simulations, component trajectories, and residuals](docs/images/model_fit.png)
 
-*The [figure settings](docs/images/README_figures_info.txt) identify the fit shown. All four models in the bundled figure have two components. Their onset thresholds differ, and the components peak at different times even where the total fits look similar. Run `plotFit_subepidemicFramework(areaColumn, origin)` to inspect these panels and write the parameter diagnostics.*
+*These [MATLAB reference fits](docs/images/README_figures_info.txt) used the original grid under revision `m5`. All four models have two components. Their onset thresholds differ, and the components peak at different times even where the total fits look similar. Run `plotFit_subepidemicFramework(areaColumn, origin)` to inspect these panels and write the parameter diagnostics.*
+
+### How sensitive is the second onset?
+
+In the U.S. example, a local search between grid points moved the estimated second onset **3.47 days earlier**, from day 24.73 to day 21.26. AICc fell by **1.33**. Day 0 is the first observation.
+
+![Local search for a two-component U.S. fit. The selected threshold falls from 1140.55 to 534.63 and the estimated second onset moves from day 24.73 to day 21.26.](docs/images/threshold-sensitivity.png)
+
+*The square marks the original grid fit and the diamond marks the selected fit. Both panels show the same 15 evaluations. The dashed line at ΔAICc = 2 is a visual guide. The profile describes one local search and does not give a confidence interval for onset.*
+
+The [Python validation example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) uses two archived grid fits as starting points for the `m7` check. To run a full adaptive search and save the plot in MATLAB, set `U.adaptiveThreshold = true;` and `U.plotThresholdSensitivity = true;` in [options_fit_settings.m][overrides] before fitting. Run the default and adaptive searches in separate working copies to keep both sets of results. [MATLAB and Python instructions](docs/adaptive-threshold.md#fit-the-us-example)
 
 ## Use your own data
 
@@ -214,7 +226,7 @@ The by-horizon score CSV records the effective averaging window in `baseline_win
 
 ![Equal-weight ensembles of two, three, and four models for U.S. daily deaths](docs/images/ensembles.png)
 
-*The bundled figure forecasts 30 days from May 11. The red line is the predictive median, the gray band is the 95% prediction interval, and the red circles are subsequent observations. The quick start scores the first four days of follow-up using a four-day forecast.*
+*These equal-weight ensembles use the `m5` grid fits and forecast 30 days from May 11. The red line is the predictive median, the gray band is the 95% prediction interval, and the red circles are subsequent observations. The quick start scores the first four days of follow-up using a four-day forecast.*
 
 ### Rolling-origin evaluation
 
@@ -306,7 +318,9 @@ The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`
 
 ## Regenerating the figures
 
-The [figure settings](docs/images/README_figures_info.txt) record the revision, fitting method and forecast horizon for the displayed MATLAB panels. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. From the MATLAB code folder, run:
+The six [MATLAB reference figures](docs/images/README_figures_info.txt) were generated on December 10, 2026 with revision `m5`. The [sensitivity figure](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) is a separate `m7` example.
+
+To regenerate the six figures under `m7`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
 
 ```matlab
 make_readme_figures
@@ -348,7 +362,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) reports the Python reference rankings and explains how to compare them with the full-precision export from the matching MATLAB run. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m7`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 
