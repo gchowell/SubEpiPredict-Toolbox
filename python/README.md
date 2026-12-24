@@ -6,7 +6,7 @@ A Python port of the SubEpiPredict MATLAB toolbox: fit ensemble n-sub-epidemic m
 
 Functions keep their MATLAB names and argument order, and the output files keep their MATLAB names and layouts, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.
 
-[Quick start](#quick-start) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
+[Quick start](#quick-start) · [Adaptive thresholds](../docs/adaptive-threshold.md) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
 ## Installation
 
@@ -19,6 +19,10 @@ pip install -e python
 ```
 
 The editable install (`-e`) leaves the package in the repository, where it finds the example datasets in `ensemble n-subepidemic code v1.0/input`. To use the package without installing it, run Python from the `python` folder.
+
+## Adaptive thresholds
+
+Version 2.2.0 (fit revision `m6`) adds an optional search between onset thresholds. Pass `fit_settings={"adaptiveThreshold": True}` to the fit or rolling driver. The original grid remains the default. See [controls, outputs, plotting and verification](../docs/adaptive-threshold.md).
 
 ## Quick start
 

@@ -8,6 +8,17 @@ function U = options_fit_settings()
 
 U = struct();
 
+% ---- optional adaptive onset threshold refinement (fit revision m6) ----
+% Uncomment to refine the best local minima after the entire grid search.
+% U.adaptiveThreshold = true;
+% U.refineMaxRounds = 5;     % at most two new thresholds per round
+% U.refineMaxMinima = 3;     % per asynchronous component count > 1
+% U.refineAICcTol = 0.01;    % small improvement AND small onset change
+% U.refineOnsetTol = 0.1;    % observation steps, between incumbent and probes
+% See refinementProfile and refinementSummary in the ABC-ensem MAT file.
+% Only a strict improvement replaces a coarse rank candidate. New probes
+% never increase the number of ensemble candidates.
+
 % ---- bounds (empty or absent = default bound, see subepidemicSearchSpace.m) --
 % The lower bound of r is the legacy one, mean(first two observations)/200.
 % In tests with calibration windows that start mid-epidemic the fits stayed

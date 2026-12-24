@@ -26,7 +26,8 @@ from .utils import rng as _seed_rng
 #     squares counted for every dist1; fitted parameters are unchanged, AICc and close rankings are not
 # m4: generalized Richards model (flag1 = 2) is r*C^p*(1-(C/K)^a); fits with another flag1 are unchanged
 # m5: conditional NB fit/refit and bound-aware AICc penalties
-FIT_REVISION = "m5"
+# m6: optional adaptive onset threshold refinement following the fixed grid
+FIT_REVISION = "m6"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
@@ -47,6 +48,11 @@ _DEFAULTS = dict(
     PIIscale=None,
     evidenceRatioLimit=100,
     firstThresholdStartFactor=3,
+    adaptiveThreshold=False,
+    refineMaxRounds=5,
+    refineMaxMinima=3,
+    refineAICcTol=0.01,
+    refineOnsetTol=0.1,
     notIdentifiedRatio=0.5,
 )  # fmt: skip
 
@@ -81,6 +87,7 @@ def options_fit_settings():
         U['baselineWindow'] = 14
         U['evidenceRatioLimit'] = 1000
         U['firstThresholdStartFactor'] = 1
+        U['adaptiveThreshold'] = True  # see docs/adaptive-threshold.md
         U['notIdentifiedRatio'] = 0.8
     """
     U = Struct()
@@ -139,6 +146,14 @@ def subepidemicFitSettings(overrides=None):
     SCREEN AND BOOTSTRAP
       ``continuationStart``  True; ``bootstrapStarts``  1;
       ``firstThresholdStartFactor``  3.
+      ``adaptiveThreshold``  False. Enable a local search after the original
+          grid for asynchronous fits with two or more components.
+      ``refineMaxMinima``  3 per component count.
+      ``refineMaxRounds``  5 per minimum, up to two probes per round.
+      ``refineAICcTol``  0.01. Maximum improvement for early stopping.
+      ``refineOnsetTol``  0.1 observation intervals. Every probe in the
+          round must also be valid and within this tolerance of the
+          previous center's last activation for early stopping.
 
     REPEATABLE RUNS
       ``rngSeed``  1; None leaves the generator alone.
@@ -171,7 +186,7 @@ def subepidemicFitSettings(overrides=None):
 
     # ---- validation -------------------------------------------------------------
     for name in ("logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
-                 "continuationStart", "rBoundsByKernel"):  # fmt: skip
+                 "continuationStart", "rBoundsByKernel", "adaptiveThreshold"):  # fmt: skip
         v = S[name]
         if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
             raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting %s must be true or false." % name)
@@ -180,6 +195,10 @@ def subepidemicFitSettings(overrides=None):
         v = S[name]
         if not (_is_number(v) and math.isfinite(v) and v > 0):
             raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting %s must be a positive number." % name)
+    for name in ("refineAICcTol", "refineOnsetTol"):
+        v = S[name]
+        if not (_is_number(v) and math.isfinite(v) and v >= 0):
+            raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting %s must be finite and nonnegative." % name)
     v = S.rUpperBoundFactor
     if not (_is_number(v) and math.isfinite(v) and v >= 0):
         raise SubEpiPredictError(
@@ -195,7 +214,8 @@ def subepidemicFitSettings(overrides=None):
             "SubEpiPredict:FitSettings", "Setting rRateBounds must be [lower upper] with 0 < lower <= upper."
         )
     S.rRateBounds = (float(rb[0]), float(rb[1]))
-    for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0)):
+    for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0),
+                          ("refineMaxRounds", 1), ("refineMaxMinima", 1)):
         v = S[name]
         if not (_is_number(v) and math.isfinite(v) and v == int(v) and v >= minimum):
             raise SubEpiPredictError(

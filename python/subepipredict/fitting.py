@@ -32,6 +32,7 @@ from .identifiability import subepidemicBoundSummary, subepidemicIdentifiability
 from .likelihood import subepidemicObjective
 from .model import simulateSubepidemic, subepidemicOdeOptions, unpackSubepidemicParameters
 from .noise import AddPoissonError, getMeanVarianceRatio
+from .refinement import PROFILE_COLUMNS, SUMMARY_COLUMNS, refine_screen
 from .search import (
     _map_toU,
     _map_toZ,
@@ -719,7 +720,10 @@ def fittingModifiedLogisticFunctionPatchABC(
     the grid (:func:`onsetThresholdGrid`), the model is fitted by
     :func:`fitSubepidemicModel` and its AICc recorded. A candidate is kept
     only when all its sub-epidemics are active by the end of the calibration
-    period. The candidates are sorted by AICc.
+    period. With adaptiveThreshold=True, a local search may replace each
+    selected minimum with a better threshold before sorting by AICc.
+    screen.coarseRMSES preserves the grid ranking. screen.refinementProfile
+    and screen.refinementSummary report the adaptive evaluations separately.
 
     Parameters
     ----------
@@ -853,6 +857,11 @@ def fittingModifiedLogisticFunctionPatchABC(
                         % (onset_thrs[metAtStart[0]], mat2str(onset_thrs[sameAsZero], 6))
                     )
                 onset_thrs = np.delete(onset_thrs, sameAsZero)
+            if fitSettings.adaptiveThreshold:
+                # A constant cumulative grid can repeat a nonzero threshold
+                # for n >= 3. Give each distinct threshold one candidate.
+                _, keep = np.unique(onset_thrs, return_index=True)
+                onset_thrs = onset_thrs[np.sort(keep)]
 
         # <================================================================================================>
         # <=========================== Search space, seed and start points ===============================>
@@ -969,8 +978,29 @@ def fittingModifiedLogisticFunctionPatchABC(
     # <=============================================================================================>
     RMSES = np.array(rankRows, dtype=float)
     PS = np.array(paramRows, dtype=float)
+    terms = np.asarray(componentRows)
+    coarseRMSES = RMSES[np.lexsort((RMSES[:, 0], RMSES[:, 2]))]
+    profile = np.empty((0, len(PROFILE_COLUMNS)))
+    summary = np.empty((0, len(SUMMARY_COLUMNS)))
+    if fitSettings.adaptiveThreshold and onset_fixed == 0 and np.any(RMSES[:, 0] > 1):
+        upper = float(np.sum(movmean(data, smoothfactor1)))
+        context = Struct(timevect=timevect, ydata=ydata, I0=I0, onset_fixed=0,
+                         flag1=flag1, method1=method1, odeOptions=odeOptions)
+        profile, summary = refine_screen(
+            RMSES, PS, terms, thresholdDiagnostics, upper, context, data, dist1,
+            fitSettings, fitSubepidemicModel, rng,
+        )
+        if verbose:
+            print("Adaptive search: %d additional thresholds, %d of %d minima improved."
+                  % (len(profile) - len(summary), np.sum(summary[:, 4] < summary[:, 3]), len(summary)))
+    refinement = dict(
+        coarseRMSES=coarseRMSES, refinementProfile=profile, refinementProfileColumns=PROFILE_COLUMNS,
+        refinementSummary=summary, refinementSummaryColumns=SUMMARY_COLUMNS,
+        refinementSettings={name: fitSettings[name] for name in
+                            ("adaptiveThreshold", "refineMaxRounds", "refineMaxMinima", "refineAICcTol", "refineOnsetTol")},
+    )
     index1 = np.lexsort((RMSES[:, 0], RMSES[:, 2]))  # sortrows(RMSES,[3 1])
-    rankingComponents = np.asarray(componentRows)[index1, :]
+    rankingComponents = terms[index1, :]
     RMSES = RMSES[index1, :]
     PS = PS[index1, :]
 
@@ -1042,14 +1072,14 @@ def fittingModifiedLogisticFunctionPatchABC(
         relativelik_i=relativelik_i, AICc_best=AICc_best, timevect=timevect, I0=I0, data=data, ydata=ydata,
         data1=data1, onset_thrs2=onset_thrs2, bestfit=bestfit, factor1=factor1, dist1=dist1, method1=method1,
         flag1=flag1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
-        calibrationperiod1=calibrationperiod1, fitSeriesInfo=fitSeriesInfo, file=None,
+        calibrationperiod1=calibrationperiod1, fitSeriesInfo=fitSeriesInfo, file=None, **refinement,
     )  # fmt: skip
 
     # <=============================================================================================>
     # <===================================  Save the results  ======================================>
     # <=============================================================================================>
     if save:
-        from .io import save_mat
+        from .io import save_mat, writetable
 
         os.makedirs(output_dir, exist_ok=True)
         name = "ABC-ensem-npatchesfixed-%s-onsetfixed-%s-smoothing-%s-%s-flag1-%s-method-%s-dist-%s-calibrationperiod-%s.mat" % (
@@ -1069,9 +1099,16 @@ def fittingModifiedLogisticFunctionPatchABC(
                 onset_thrs2=onset_thrs2, factor1=factor1, dist1=dist1, method1=method1, flag1=flag1,
                 npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
                 calibrationperiod1=calibrationperiod1, numstartpoints=numstartpoints, M=M, DT=DT,
-                datafilename1=str(datafilename1),
+                datafilename1=str(datafilename1), **refinement,
             ),
         )  # fmt: skip
+        # A disabled rerun must not leave diagnostics from an earlier search.
+        # Do not introduce CSVs into a clean coarse-only output directory.
+        stem = os.path.splitext(screen.file)[0]
+        for key in ("refinementProfile", "refinementSummary"):
+            path = stem + "-" + key + ".csv"
+            if fitSettings.adaptiveThreshold or os.path.isfile(path):
+                writetable(path, refinement[key], refinement[key + "Columns"])
 
     return RMSES, PS, npatches, onset_thr, P, screen
 

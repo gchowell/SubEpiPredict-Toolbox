@@ -67,7 +67,7 @@ if useRaw || smoothfactor1<=1
     ydata = data;
     info.usedRawData = true;
 else
-    ydata = smoothdata(data,'movmean',smoothfactor1);
+    ydata = subepidemicMovingMean(data,smoothfactor1);
     info.smoothingSpan = smoothfactor1;
     info.smoothedCountLikelihood = isCount;
 end

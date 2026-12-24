@@ -44,7 +44,8 @@ function varargout = subepidemicFitSignature(saved)
 %         the exponent on C/K (modifiedLogisticGrowthPatch.m). Fits with
 %         flag1 = 2 change; fits with any other flag1 do not.
 %   'm5'  Conditional NB fit/refit and bound-aware AICc penalties.
-fitRevision = 'm5';
+%   'm6'  Optional adaptive refinement of threshold profiles.
+fitRevision = 'm6';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction'};
 settings = subepidemicFitSettings();

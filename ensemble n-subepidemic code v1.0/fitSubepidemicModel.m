@@ -59,6 +59,7 @@ function [P,fval,fitInfo] = fitSubepidemicModel(context,z0,LB,UB,isLog,starts,nu
 %     nActive               sub-epidemics active by the end of the calibration
 %                           grid at P. The screen keeps a candidate only when
 %                           this equals the number of sub-epidemics fitted.
+%     lastOnset             latest activation time for a fully active fit, NaN otherwise
 %     startAgreement        fraction of converged local runs whose objective is
 %                           within settings.agreementTol log-likelihood units
 %                           of the best converged run. Near 1: the minimum was
@@ -133,7 +134,7 @@ fs = @(u) natU(u)/nObs;                                                % what fm
 
 P = NaN(1,nz); fval = Inf;
 fitInfo = struct('success',false,'message','','exitflag',NaN,'attempts',0, ...
-    'attemptExitflags',[],'nActive',0, ...
+    'attemptExitflags',[],'nActive',0,'lastOnset',NaN, ...
     'freeIndex',map.free,'nFree',nFree,'isLog',map.isLog, ...
     'objectiveUnits','log-likelihood units; fmincon minimizes them divided by the number of observations', ...
     'useParallel',false,'nLocalRuns',0,'nConvergedRuns',0,'startAgreement',NaN, ...
@@ -324,6 +325,9 @@ end
 if accepted
     fitInfo.success = true;
     fitInfo.nActive = chosenDetail.nActive;
+    if fitInfo.nActive==context.npatches
+        fitInfo.lastOnset = max(chosenDetail.activation.time);
+    end
     fitInfo.message = 'Accepted a converged local minimum with a valid trajectory.';
     if nFree>0
         uP = subepidemicUnitMap('toU',P,map);

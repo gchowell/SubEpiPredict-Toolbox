@@ -76,6 +76,15 @@ function S = subepidemicFitSettings()
 %                       was [].
 %
 %   SCREEN (fittingModifiedLogisticFunctionPatchABC.m)
+%     adaptiveThreshold false by default. Enable to refine local AICc
+%                       minima in the asynchronous threshold profile.
+%     refineMaxRounds   5 midpoint rounds per selected minimum.
+%     refineMaxMinima   3 local minima per component count.
+%     refineAICcTol     0.01 maximum improvement for early stopping.
+%     refineOnsetTol    0.1 maximum change of the last activation time
+%                       (observation steps) across the round's valid probes.
+%                       Both tolerances must hold, with no failed or
+%                       partially active probes in that round.
 %     firstThresholdStartFactor 3: a fit of the screen that has no solution of
 %                       a previous onset threshold to start from (the first
 %                       threshold of each sweep) gets this many times
@@ -129,6 +138,8 @@ S = struct( ...
     'PIIscale',[], ...
     'evidenceRatioLimit',100, ...
     'firstThresholdStartFactor',3, ...
+    'adaptiveThreshold',false,'refineMaxRounds',5,'refineMaxMinima',3, ...
+    'refineAICcTol',0.01,'refineOnsetTol',0.1, ...
     'notIdentifiedRatio',0.5);
 
 if exist('options_fit_settings','file')==2
@@ -148,7 +159,7 @@ if exist('options_fit_settings','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel'};
+flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
@@ -167,14 +178,23 @@ v = S.rUpperBoundFactor;
 if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v>=0)
     error('SubEpiPredict:FitSettings','Setting rUpperBoundFactor must be a number of at least 0.');
 end
-counts = {'fitMaxAttempts','bootstrapStarts'};
-minimum = [1 0];
+for name = {'refineAICcTol','refineOnsetTol'}
+    v = S.(name{1});
+    if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v>=0)
+        error('SubEpiPredict:FitSettings','Setting %s must be a finite nonnegative number.',name{1});
+    end
+    S.(name{1}) = double(v);
+end
+counts = {'fitMaxAttempts','bootstrapStarts','refineMaxRounds','refineMaxMinima'};
+minimum = [1 0 1 1];
 for k = 1:numel(counts)
     v = S.(counts{k});
     if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v==fix(v) && v>=minimum(k))
         error('SubEpiPredict:FitSettings','Setting %s must be an integer of at least %d.',counts{k},minimum(k));
     end
 end
+S.refineMaxRounds = double(S.refineMaxRounds);
+S.refineMaxMinima = double(S.refineMaxMinima);
 v = S.rRateBounds;
 if ~(isnumeric(v) && isreal(v) && numel(v)==2 && all(isfinite(v(:))) && v(1)>0 && v(1)<=v(2))
     error('SubEpiPredict:FitSettings','Setting rRateBounds must be [lower upper] with 0 < lower <= upper.');

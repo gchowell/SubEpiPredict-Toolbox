@@ -2,7 +2,9 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [RMSES,PS,npatches,onset_thr,P]=fittingModifiedLogisticFunctionPatchABC(datafilename1,data1,DT,epidemic_period,M,flagX,numstartpoints)
+function [RMSES,PS,npatches,onset_thr,P]=fittingModifiedLogisticFunctionPatchABC(datafilename1,data1,DT,epidemic_period,M,flagX,numstartpoints,doPlot)
+% To run the screen headlessly, pass false as the eighth argument.
+if nargin<8, doPlot=~exist('OCTAVE_VERSION','builtin'); end
 
 global flag1 method1 timevect ydata
 
@@ -10,7 +12,7 @@ global I0 npatches onset_thr
 
 flag1=flagX;
 
-close all
+if doPlot, close all; end
 
 global invasions
 global timeinvasions
@@ -136,7 +138,7 @@ end
 %onset_thrs=onset_thrs(index2)';
 
 % equal-witdh discretization of C_thr
-cumcurve1=cumsum(smoothdata(data1(:,2),'movmean',smoothfactor1));
+cumcurve1=cumsum(subepidemicMovingMean(data1(:,2),smoothfactor1));
 
 onset_thrs=linspace(cumcurve1(1),cumcurve1(end),length(data1(:,2)));
 
@@ -148,7 +150,7 @@ onset_thrs=[0 onset_thrs(1:end-1)];
 
 npatchess=1:1:npatches_fixed;
 
-if onset_fixed==1 | (length(npatchess)==1 & npatchess(1)==1)
+if onset_fixed==1 || (length(npatchess)==1 && npatchess(1)==1)
     
     onset_thrs=0;
     
@@ -245,6 +247,11 @@ for npatches2=[npatchess]
             fprintf('Onset thresholds dropped as duplicates of threshold %g (already met at time zero): %s\n', ...
                 onset_thrs(metAtStart(1)),mat2str(onset_thrs(sameAsZero),6));
             onset_thrs(sameAsZero)=[];
+        end
+        % A flat cumulative series can also repeat a nonzero threshold
+        % (e.g. n>=3 and I0>1). A profile point may own only one slot.
+        if fitSettings.adaptiveThreshold
+            onset_thrs=unique(onset_thrs,'stable');
         end
     end
     
@@ -388,6 +395,26 @@ RMSES=RMSES(1:count1-1,:);
 
 PS=PS(1:count1-1,:);
 
+% The original diagnostics stay in coarse search order. Probe only after
+% the complete screen so refinement cannot perturb subsequent coarse fits.
+rankingComponents=rankingComponents(1:count1-1,:);
+refineContext=struct('timevect',timevect,'ydata',ydata,'I0',I0, ...
+    'onset_fixed',onset_fixed,'flag1',flag1,'method1',method1, ...
+    'odeOptions',odeOptions,'dist1',dist1,'data',data,'upper',cumcurve1(end));
+[RMSES,PS,rankingComponents,coarseRMSES,refinementProfile, ...
+    refinementProfileColumns,refinementSummary,refinementSummaryColumns]= ...
+    subepidemicRefineThresholds(RMSES,PS,rankingComponents, ...
+    thresholdDiagnostics,refineContext,fitSettings);
+if ~isempty(refinementSummary)
+    fprintf('Adaptive search: minima %d, probes %d, replacements %d.\n', ...
+        size(refinementSummary,1),size(refinementProfile,1)-size(refinementSummary,1), ...
+        sum(refinementSummary(:,5)<refinementSummary(:,4)));
+end
+clear refineContext
+refinementSettings=struct('adaptiveThreshold',fitSettings.adaptiveThreshold, ...
+    'refineMaxRounds',fitSettings.refineMaxRounds,'refineMaxMinima',fitSettings.refineMaxMinima, ...
+    'refineAICcTol',fitSettings.refineAICcTol,'refineOnsetTol',fitSettings.refineOnsetTol);
+
 [RMSES,index1]=sortrows(RMSES,[3 1]);
 rankingComponents=rankingComponents(index1,:);
 
@@ -503,30 +530,23 @@ end
 % <================================= Plot best model fit ======================================>
 % <=============================================================================================>
 
-figure(100)
-tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
-nexttile(1)
-for j=1:npatches
-    
-    incidence1=patchIncidence(:,j);
-    
-    plot(timevect,incidence1)
-    hold on
-    
-end
-
-
-
 bestfit=totinc;
-
-plot(timevect,totinc,'r')
-
-hold on
-plot(timevect,data,'bo')
-xlabel('Time (days)');
-ylabel('Incidence')
-
-title('best fit')
+if doPlot
+    figure(100)
+    tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
+    nexttile(1)
+    for j=1:npatches
+        incidence1=patchIncidence(:,j);
+        plot(timevect,incidence1)
+        hold on
+    end
+    plot(timevect,totinc,'r')
+    hold on
+    plot(timevect,data,'bo')
+    xlabel('Time (days)');
+    ylabel('Incidence')
+    title('best fit')
+end
 fprintf('Best model of the screen: %d sub-epidemic(s), onset threshold %g.\n',full(npatches),full(onset_thr));
 
 
@@ -563,5 +583,15 @@ end
 % <===================================  Save the results  ======================================>
 % <=============================================================================================>
 
-save(strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',datafilename1(1:end-4),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat')
-
+abcMatFile=strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',datafilename1(1:end-4),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat');
+save(abcMatFile,'-mat')
+% A disabled rerun in the same output folder must not leave old probes
+% beside the new ABC file. Reset only pre-existing companions to a header.
+profileFile=[abcMatFile(1:end-4) '-refinementProfile.csv'];
+summaryFile=[abcMatFile(1:end-4) '-refinementSummary.csv'];
+if fitSettings.adaptiveThreshold || exist(profileFile,'file')==2
+    subepidemicRefinementCSV(profileFile,refinementProfileColumns,refinementProfile);
+end
+if fitSettings.adaptiveThreshold || exist(summaryFile,'file')==2
+    subepidemicRefinementCSV(summaryFile,refinementSummaryColumns,refinementSummary);
+end

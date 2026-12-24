@@ -15,7 +15,10 @@ function [t,x,totinc,patchIncidence,activation]=simulateSubepidemic(timevect,I0,
 %   1e-10), so fits, forecasts and plots share one setting. Events is
 %   reserved for activation; nonempty custom Events, Mass, Jacobian, and
 %   Vectorized='on' are rejected rather than silently misapplied to a changing
-%   activation mask. The default solver remains ode15s.
+%   activation mask. The default solver remains ode15s. On Octave builds
+%   without SUNDIALS IDA support, ode45 runs with the same options and
+%   emits a one-time warning. This explicit solver is intended for
+%   nonstiff diagnostic fixtures.
 %
 %   Optional fifth output ACTIVATION contains:
 %     active           final logical activation mask;
@@ -23,7 +26,7 @@ function [t,x,totinc,patchIncidence,activation]=simulateSubepidemic(timevect,I0,
 %                      time for triggered patches, NaN for never activated;
 %     predecessorCount predecessor state at triggering, otherwise NaN;
 %     initialActive    mask BEFORE threshold-at-start processing;
-%     nSegments        number of smooth-segment ode15s calls.
+%     nSegments        number of smooth-segment integration calls.
 %
 %   Compatibility: legacy globals invasions, timeinvasions, Cinvasions are
 %   output-only summaries, published AFTER a successful solve. They are never
@@ -123,7 +126,14 @@ while currentTime<t(end)
         segmentOptions=odeset(odeOptions,'Events',eventFcn);
     end
     segmentGrid=[currentTime;t(t>currentTime)];
-    sol=ode15s(rhs,segmentGrid,currentState,segmentOptions);
+    if exist('OCTAVE_VERSION','builtin') && octaveNeedsExplicitSolver()
+        % Obtain output at the requested observations, not the internal
+        % mesh returned by the single-output form of Octave ode45.
+        [ts,ys,te,ye,ie]=ode45(rhs,segmentGrid,currentState,segmentOptions);
+        sol=struct('x',ts.','y',ys.','xe',te.','ye',ye.','ie',ie.');
+    else
+        sol=ode15s(rhs,segmentGrid,currentState,segmentOptions);
+    end
 
     hasEvent=isfield(sol,'xe') && ~isempty(sol.xe);
     triggered=[];
@@ -143,7 +153,7 @@ while currentTime<t(end)
         stopState=sol.y(:,end);
         if stopTime~=t(end)
             error('SubEpiPredict:IncompleteIntegration', ...
-                'ode15s stopped before the requested endpoint without an activation event.');
+                'Integrator stopped before the requested endpoint without an activation event.');
         end
     end
     if ~(isfinite(stopTime) && stopTime>=currentTime && stopTime<=t(end)) || ...
@@ -158,7 +168,7 @@ while currentTime<t(end)
         if exist('OCTAVE_VERSION','builtin')
             [found,cols]=ismember(t(rows),sol.x);
             if ~all(found)
-                error('SubEpiPredict:IncompleteIntegration','ode15s omitted a requested observation time.');
+                error('SubEpiPredict:IncompleteIntegration','Integrator omitted a requested observation time.');
             end
             x(rows,:)=sol.y(:,cols).';
         else
@@ -224,4 +234,20 @@ Cinvasions=legacyCounts;
         legacyTimes(indices)=currentTime;
         legacyCounts(indices)=currentState(indices-1);
     end
+end
+
+function useExplicit=octaveNeedsExplicitSolver()
+% Only a missing build dependency triggers the fallback. Do not conceal
+% integration failures by retrying with another solver.
+persistent explicit
+if isempty(explicit)
+    f=feval('__octave_config_info__','build_features');
+    explicit=(isfield(f,'SUNDIALS_IDA') && ~f.SUNDIALS_IDA) || ...
+        (isfield(f,'SUNDIALS_NVECSERIAL') && ~f.SUNDIALS_NVECSERIAL);
+    if explicit
+        warning('SubEpiPredict:OctaveNoIDA', ...
+            'Octave lacks SUNDIALS IDA. Using ode45 for nonstiff diagnostic runs.');
+    end
+end
+useExplicit=explicit;
 end
