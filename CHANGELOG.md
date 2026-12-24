@@ -4,6 +4,12 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0 — 2026-12-23 (fit revision m7)
+
+- Increased the default `refineMaxRounds` from 5 to 10 in MATLAB and Python. Adaptive refinement still requires `adaptiveThreshold=true`. Existing explicit round limits take precedence.
+- Added [threshold and onset sensitivity figures](docs/adaptive-threshold.md). The `plotThresholdSensitivity` function draws an existing local profile. The optional setting with the same name saves a PNG alongside the ABC file during a new fit.
+- Added a shared U.S. example, headless graphics tests and checks for parent selection, incomplete fits, stale images and unchanged numerical results. The plotting option does not affect fit reuse. The new fit revision prevents reuse of earlier rankings across the default change.
+
 ## 2.2.0 — 2026-12-23 (fit revision m6)
 
 - Optional [adaptive threshold refinement](docs/adaptive-threshold.md) in MATLAB and Python. Set `adaptiveThreshold` to true to search between the original grid points. Each improved minimum replaces its parent before ranking, retaining the original number of ensemble candidates. The existing coarse grid is the default.

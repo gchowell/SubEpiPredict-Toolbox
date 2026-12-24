@@ -13,7 +13,7 @@ function varargout = subepidemicFitSignature(saved)
 %                            use, polish, start points, random seed
 %   Settings that only change reports are left out (PIIscale,
 %   evidenceRatioLimit, notIdentifiedRatio, baselineWindow,
-%   maxSkippedRefitFraction): changing one of them is no reason to fit again.
+%   maxSkippedRefitFraction, plotThresholdSensitivity): changing one of them is no reason to fit again.
 %
 %   With the signature SAVED of a stored fit: SAME is true if a fit made now
 %   would have the same signature; DIFFERENCES names what differs
@@ -45,9 +45,11 @@ function varargout = subepidemicFitSignature(saved)
 %         flag1 = 2 change; fits with any other flag1 do not.
 %   'm5'  Conditional NB fit/refit and bound-aware AICc penalties.
 %   'm6'  Optional adaptive refinement of threshold profiles.
-fitRevision = 'm6';
+%   'm7'  Default adaptive refinement round limit increased to ten.
+fitRevision = 'm7';
 
-reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction'};
+reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction', ...
+    'plotThresholdSensitivity'};
 settings = subepidemicFitSettings();
 settings = rmfield(settings, reportOnly(isfield(settings,reportOnly)));
 signature = struct('fitRevision',fitRevision,'settings',settings);

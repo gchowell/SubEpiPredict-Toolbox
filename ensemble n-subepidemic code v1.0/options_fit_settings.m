@@ -8,10 +8,11 @@ function U = options_fit_settings()
 
 U = struct();
 
-% ---- optional adaptive onset threshold refinement (fit revision m6) ----
+% ---- optional adaptive onset threshold refinement (fit revision m7) ----
 % Uncomment to refine the best local minima after the entire grid search.
 % U.adaptiveThreshold = true;
-% U.refineMaxRounds = 5;     % at most two new thresholds per round
+% U.plotThresholdSensitivity = true; % also save a two-panel PNG with the ABC fit
+% U.refineMaxRounds = 10;     % at most two new thresholds per round
 % U.refineMaxMinima = 3;     % per asynchronous component count > 1
 % U.refineAICcTol = 0.01;    % small improvement AND small onset change
 % U.refineOnsetTol = 0.1;    % observation steps, between incumbent and probes

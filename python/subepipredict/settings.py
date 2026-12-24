@@ -27,7 +27,8 @@ from .utils import rng as _seed_rng
 # m4: generalized Richards model (flag1 = 2) is r*C^p*(1-(C/K)^a); fits with another flag1 are unchanged
 # m5: conditional NB fit/refit and bound-aware AICc penalties
 # m6: optional adaptive onset threshold refinement following the fixed grid
-FIT_REVISION = "m6"
+# m7: allow ten refinement rounds by default
+FIT_REVISION = "m7"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
@@ -49,7 +50,8 @@ _DEFAULTS = dict(
     evidenceRatioLimit=100,
     firstThresholdStartFactor=3,
     adaptiveThreshold=False,
-    refineMaxRounds=5,
+    plotThresholdSensitivity=False,
+    refineMaxRounds=10,
     refineMaxMinima=3,
     refineAICcTol=0.01,
     refineOnsetTol=0.1,
@@ -88,6 +90,7 @@ def options_fit_settings():
         U['evidenceRatioLimit'] = 1000
         U['firstThresholdStartFactor'] = 1
         U['adaptiveThreshold'] = True  # see docs/adaptive-threshold.md
+        U['plotThresholdSensitivity'] = True  # also export the two-panel PNG
         U['notIdentifiedRatio'] = 0.8
     """
     U = Struct()
@@ -149,7 +152,7 @@ def subepidemicFitSettings(overrides=None):
       ``adaptiveThreshold``  False. Enable a local search after the original
           grid for asynchronous fits with two or more components.
       ``refineMaxMinima``  3 per component count.
-      ``refineMaxRounds``  5 per minimum, up to two probes per round.
+      ``refineMaxRounds``  10 per minimum, up to two probes per round.
       ``refineAICcTol``  0.01. Maximum improvement for early stopping.
       ``refineOnsetTol``  0.1 observation intervals. Every probe in the
           round must also be valid and within this tolerance of the
@@ -159,6 +162,8 @@ def subepidemicFitSettings(overrides=None):
       ``rngSeed``  1; None leaves the generator alone.
 
     REPORTS
+      ``plotThresholdSensitivity``  False. Export a companion PNG for the
+          best local adaptive profile when saving a new screen.
       ``maxSkippedRefitFraction`` 0.05, ``baselineWindow`` None,
       ``PIIscale`` None, ``evidenceRatioLimit`` 100,
       ``notIdentifiedRatio`` 0.5.
@@ -186,7 +191,7 @@ def subepidemicFitSettings(overrides=None):
 
     # ---- validation -------------------------------------------------------------
     for name in ("logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
-                 "continuationStart", "rBoundsByKernel", "adaptiveThreshold"):  # fmt: skip
+                 "continuationStart", "rBoundsByKernel", "adaptiveThreshold", "plotThresholdSensitivity"):  # fmt: skip
         v = S[name]
         if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
             raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting %s must be true or false." % name)
@@ -509,7 +514,8 @@ def subepidemicFitSeries(data, smoothfactor1, method1, settings=None):
 # <============================== Fit signature ===============================>
 # <============================================================================>
 
-_REPORT_ONLY = ("PIIscale", "evidenceRatioLimit", "notIdentifiedRatio", "baselineWindow", "maxSkippedRefitFraction")
+_REPORT_ONLY = ("PIIscale", "evidenceRatioLimit", "notIdentifiedRatio", "baselineWindow", "maxSkippedRefitFraction",
+                "plotThresholdSensitivity")
 
 
 def _same(a, b):

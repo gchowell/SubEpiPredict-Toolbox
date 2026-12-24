@@ -1,4 +1,4 @@
-"""Regression and acceptance tests for adaptive onset thresholds (fit revision m6)."""
+"""Regression and acceptance tests for adaptive onset thresholds (fit revision m7)."""
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +26,7 @@ def screen(settings=None, y=Y, n=2, synchronous=0, folder=None, seed=1):
 
 
 @pytest.mark.parametrize("key,bad", [
-    ("adaptiveThreshold", 2), ("adaptiveThreshold", "on"), ("refineMaxMinima", 0),
+    ("plotThresholdSensitivity", 2), ("adaptiveThreshold", 2), ("adaptiveThreshold", "on"), ("refineMaxMinima", 0),
     ("refineMaxMinima", 2.5), ("refineMaxRounds", -1), ("refineMaxRounds", float("inf")),
     ("refineMaxRounds", True), ("refineOnsetTol", -0.01), ("refineAICcTol", np.nan),
     ("refineAICcTol", np.inf), ("refineOnsetTol", "0.1"),
@@ -38,7 +38,8 @@ def test_invalid_settings(key, bad):
 
 def test_refinement_options_invalidate_cache():
     default = sp.subepidemicFitSettings()
-    assert not default.adaptiveThreshold
+    assert not default.adaptiveThreshold and not default.plotThresholdSensitivity
+    assert default.refineMaxRounds == 10
     base = sp.subepidemicFitSignature()
     for key, value in dict(adaptiveThreshold=True, refineMaxRounds=1, refineMaxMinima=1,
                            refineAICcTol=0, refineOnsetTol=0).items():
@@ -207,17 +208,25 @@ def test_refinement_flows_to_saved_ranks_and_ensemble_weights(tmp_path):
         datevecfirst1=[2020, 1, 1], datevecend1=[2020, 1, 20], calibrationperiod1=16,
         method1=1, dist1=1, B=6, numstartpoints=2, topmodelsx=2)
     kw = dict(options=opts, input_dir=tmp_path, output_dir=tmp_path,
-              fit_settings=dict(adaptiveThreshold=True, **FIXED), plot=False, verbose=False)
+              fit_settings=dict(adaptiveThreshold=True, plotThresholdSensitivity=True, **FIXED),
+              plot=False, verbose=False)
     fit, = sp.Run_Fit_subepidemicFramework(1, dates[0], **kw)
     assert len(fit.ranked) == 2 and fit.ranked[0].onset_thr == pytest.approx(7.95625)
     assert fit.screen.refinementProfile.shape == (11, 9)
+    image = Path(fit.screen.sensitivityFile)
+    assert image.is_file() and image.parent == tmp_path
+    raw = image.read_bytes()
+    assert raw.startswith(b"\x89PNG")
     for i, member in enumerate(fit.ranked):
         saved = sp.load_mat(member.file)
         assert saved.fitSignature.settings.adaptiveThreshold
+        assert saved.fitSignature.settings.refineMaxRounds == 10
+        assert "plotThresholdSensitivity" not in saved.fitSignature.settings
         assert member.AICc_best == pytest.approx(fit.RMSES[i, 2])
         assert member.onset_thr == fit.RMSES[i, 1]
     top, ensembles, _, scores = sp.plotForecast_subepidemicFramework(1, dates[0], 4, 1, **kw)
     assert len(top) == 2 and len(ensembles) == 1 and scores.shape == (16, 7)
+    assert image.read_bytes() == raw
     with next(tmp_path.glob("ensemble-weights(2)-*.csv")).open() as f:
         weights = list(csv.DictReader(f))
     assert len(weights) == 2

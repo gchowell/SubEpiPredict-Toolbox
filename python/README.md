@@ -22,7 +22,7 @@ The editable install (`-e`) leaves the package in the repository, where it finds
 
 ## Adaptive thresholds
 
-Version 2.2.0 (fit revision `m6`) adds an optional search between onset thresholds. Pass `fit_settings={"adaptiveThreshold": True}` to the fit or rolling driver. The original grid remains the default. See [controls, outputs, plotting and verification](../docs/adaptive-threshold.md).
+Version 2.3.0 (fit revision `m7`) allows up to ten rounds of adaptive refinement per local minimum. For the original grid alone, leave the defaults unchanged. To refine and export a two-panel sensitivity PNG, pass `fit_settings={"adaptiveThreshold": True, "plotThresholdSensitivity": True}` to the fit driver. Use `sp.plotThresholdSensitivity(fit.screen)` or pass an ABC MAT file or profile CSV to draw a saved profile. See the [examples and interpretation](../docs/adaptive-threshold.md).
 
 ## Quick start
 

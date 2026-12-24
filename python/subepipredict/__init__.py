@@ -118,6 +118,7 @@ from .search import (
     subepidemicStartPoints,
     subepidemicUnitMap,
 )
+from .sensitivity import plotThresholdSensitivity
 from .settings import (
     options_fit_settings,
     subepidemicCheckSettings,
@@ -139,7 +140,7 @@ from .utils import (
     rng,
 )
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
 
 import types as _types
 

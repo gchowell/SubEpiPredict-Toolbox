@@ -42,6 +42,7 @@ from .search import (
     subepidemicUnitMap,
     unique_rows_stable,
 )
+from .sensitivity import write_threshold_sensitivity
 from .settings import resolve_fit_settings, subepidemicFitSeries
 from .utils import Struct, get_rng, mat2str, movmean, num2str
 
@@ -724,6 +725,9 @@ def fittingModifiedLogisticFunctionPatchABC(
     selected minimum with a better threshold before sorting by AICc.
     screen.coarseRMSES preserves the grid ranking. screen.refinementProfile
     and screen.refinementSummary report the adaptive evaluations separately.
+    With plotThresholdSensitivity=True, a saved screen also exports the best
+    local profile to screen.sensitivityFile, even with plot=False. This field
+    is None if no PNG was written.
 
     Parameters
     ----------
@@ -1072,7 +1076,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         relativelik_i=relativelik_i, AICc_best=AICc_best, timevect=timevect, I0=I0, data=data, ydata=ydata,
         data1=data1, onset_thrs2=onset_thrs2, bestfit=bestfit, factor1=factor1, dist1=dist1, method1=method1,
         flag1=flag1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
-        calibrationperiod1=calibrationperiod1, fitSeriesInfo=fitSeriesInfo, file=None, **refinement,
+        calibrationperiod1=calibrationperiod1, fitSeriesInfo=fitSeriesInfo, file=None, sensitivityFile=None, **refinement,
     )  # fmt: skip
 
     # <=============================================================================================>
@@ -1109,6 +1113,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             path = stem + "-" + key + ".csv"
             if fitSettings.adaptiveThreshold or os.path.isfile(path):
                 writetable(path, refinement[key], refinement[key + "Columns"])
+        screen.sensitivityFile = write_threshold_sensitivity(stem, profile, fitSettings.plotThresholdSensitivity)
 
     return RMSES, PS, npatches, onset_thr, P, screen
 

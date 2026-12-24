@@ -2,11 +2,11 @@
 
 SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB. It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
 
-**Version 2.2.0** (fit revision `m6`). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
+**Version 2.3.0** (fit revision `m7`). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
 
 [Quick start](#quick-start) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
-**Optional in v2.2.0** — Set `U.adaptiveThreshold = true;` in `options_fit_settings.m` or pass `fit_settings={"adaptiveThreshold": True}` in Python to refine local AICc minima between grid points. Each improved fit replaces its parent. Extra trials appear in diagnostic tables only. The original grid remains the default. See the [guide, example and tests](docs/adaptive-threshold.md).
+**New in v2.3.0** — Adaptive refinement now allows up to **10 rounds** per minimum. The original grid remains the default. Set `adaptiveThreshold` and `plotThresholdSensitivity` to true to save a two-panel figure showing how AICc changes with the threshold and the inferred onset. [Try the figure on bundled data without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
 
 ## Quick start
 
@@ -268,6 +268,7 @@ Look in the code folder's `output/`. In the patterns below, `k` is the rank of a
 
 | What to find | Filename pattern | Created by |
 |---|---|---|
+| Optional adaptive profiles and sensitivity figure | `*-refinementProfile.csv`, `*-refinementSummary.csv`, `*-thresholdSensitivity.png` | Fit driver |
 | Candidate search and saved ranked fits | `ABC-ensem-*.mat`, `modifiedLogisticPatch-ensem-*-rank-k.mat` | Fit driver |
 | AICc and relative likelihood for each rank | `AICc-topRanked-*.csv` | Rankings plotter |
 | Parameter summaries and identifiability | `param-*-ranked(k)-*.csv`, `PII-ranked(k)-*.csv`, `PII-topRanked-*.csv` | Fit plotter |

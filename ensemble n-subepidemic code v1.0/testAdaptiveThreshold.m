@@ -1,9 +1,11 @@
-function testAdaptiveThreshold(native)
+function testAdaptiveThreshold(native,checkExport)
 %TESTADAPTIVETHRESHOLD Exercise the headless ABC screen on a known GGM.
 %   testAdaptiveThreshold() fixes r and p and works in MATLAB and Octave.
 %   testAdaptiveThresholdNative() estimates r2 with MATLAB MultiStart.
+%   testAdaptiveThreshold(false,true) verifies the optional PNG export.
 % Run in a fresh session. Inputs and outputs are isolated in a temporary folder.
 if nargin<1, native=false; end
+if nargin<2, checkExport=false; end
 previous=pwd;
 oldPath=path;
 state=rng;
@@ -22,8 +24,16 @@ rehash
 U=struct('useParallel',false,'rLB',2,'rUB',2,'pLB',0,'pUB',0);
 save('controls.mat','U','-mat');
 base=subepidemicFitSignature();
-assert(strcmp(base.fitRevision,'m6') && ~base.settings.adaptiveThreshold);
-bad={'adaptiveThreshold',2; 'refineMaxRounds',0; 'refineMaxMinima',1.5; ...
+assert(strcmp(base.fitRevision,'m7') && ~base.settings.adaptiveThreshold);
+defaults=subepidemicFitSettings();
+assert(defaults.refineMaxRounds==10 && ~defaults.plotThresholdSensitivity);
+assert(~isfield(base.settings,'plotThresholdSensitivity'));
+U.plotThresholdSensitivity=true;
+save('controls.mat','U','-mat');
+[same,differs]=subepidemicFitSignature(base);
+assert(same && isempty(differs));
+U=rmfield(U,'plotThresholdSensitivity');
+bad={'plotThresholdSensitivity',2; 'adaptiveThreshold',2; 'refineMaxRounds',0; 'refineMaxMinima',1.5; ...
     'refineAICcTol',NaN; 'refineOnsetTol',-1};
 for j=1:size(bad,1)
     U.(bad{j,1})=bad{j,2};
@@ -122,6 +132,25 @@ fprintf(['Adaptive screen passed. Coarse %.9f, refined %.9f, threshold %.9f, ' .
     threshold,max(s.bestActivation.time),size(trace,1)-size(summary,1));
 
 if ~native
+    png=[file(1:end-4) '-thresholdSensitivity.png'];
+    assert(~isfile(png));
+    if checkExport
+        U.plotThresholdSensitivity=true;
+        save('controls.mat','U','-mat');
+        rng(1);
+        priorFigures=findall(0,'Type','figure');
+        [again,againP]=fittingModifiedLogisticFunctionPatchABC( ...
+            'adaptive.txt',[t y],1,1:numel(y),1,0,2,false);
+        assert(isequal(priorFigures,findall(0,'Type','figure')));
+        assert(isequal(again,ranks) && isequal(againP,params));
+        assert(isfile(png));
+        fid=fopen(png,'rb');
+        assert(fid>=0)
+        magic=fread(fid,8,'uint8');
+        fclose(fid);
+        assert(isequal(magic(:).',[137 80 78 71 13 10 26 10]));
+        fprintf('Automatic sensitivity PNG verified with unchanged rankings and parameters.\n');
+    end
     % Disable refinement and reuse the same output stem. A stale profile
     % must not appear to belong to the new coarse fit.
     U.adaptiveThreshold=false;
@@ -130,6 +159,7 @@ if ~native
     coarse=fittingModifiedLogisticFunctionPatchABC( ...
         'adaptive.txt',[t y],1,1:numel(y),1,0,2,false);
     assert(max(max(abs(full(coarse)-s.coarseRMSES)))<1e-7);
+    assert(~isfile(png));
     saved=load(file);
     assert(~saved.refinementSettings.adaptiveThreshold);
     assert(isempty(saved.refinementProfile) && isempty(saved.refinementSummary));
@@ -169,6 +199,16 @@ zero=full(s.RMSES(:,1)==2 & s.RMSES(:,2)==0);
 rank=full(s.RMSES(zero,:));
 parts=s.rankingComponents(zero,:);
 trials=[2 0;2 1.5];
+% Force a nonzero onset shift at each round. The default must permit
+% ten rounds, and an explicit five-round limit must still be honored.
+budget=s.fitSettings;
+budget.refineAICcTol=0;
+budget.refineOnsetTol=0;
+[~,~,~,~,~,~,long]=subepidemicRefineThresholds(rank,p,parts,trials,ctx,budget);
+budget.refineMaxRounds=5;
+[~,~,~,~,~,~,short]=subepidemicRefineThresholds(rank,p,parts,trials,ctx,budget);
+assert(isequal(long(1,6:7),[10 2]) && isequal(short(1,6:7),[5 2]));
+fprintf('Verified 10 default rounds and a 5-round override.\n');
 % The ordinary midpoint 0.75 would duplicate 0. Bisect (1,1.5) instead.
 [~,~,~,~,trace,~,summary]=subepidemicRefineThresholds(rank,p,parts,trials,ctx,cfg);
 assert(isequal(trace(:,4),[0;1.25]) && summary(1,7)==1);

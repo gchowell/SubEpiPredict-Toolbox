@@ -595,3 +595,6 @@ end
 if fitSettings.adaptiveThreshold || exist(summaryFile,'file')==2
     subepidemicRefinementCSV(summaryFile,refinementSummaryColumns,refinementSummary);
 end
+
+% The PNG is a separate opt-in export, including for headless screens.
+subepidemicWriteSensitivity(abcMatFile,refinementProfile,fitSettings.plotThresholdSensitivity);

@@ -11,10 +11,11 @@ from pathlib import Path
 
 import numpy as np
 import subepipredict as sp
-from subepipredict.refinement import refine_screen
+from subepipredict.io import writetable
+from subepipredict.refinement import PROFILE_COLUMNS, refine_screen
 
 
-def check(rounds):
+def check(rounds, figure=None, profile_path=None):
     folder = Path(__file__).resolve().parent
     inputs = folder.parents[2] / "ensemble n-subepidemic code v1.0" / "input"
     cumulative = np.loadtxt(inputs / "cumulative-daily-coronavirus-deaths-USA-05-11-2020.txt")
@@ -66,6 +67,14 @@ def check(rounds):
     aicc, parts, onset = score(ranks[1, 1], params[1])
     np.testing.assert_allclose([ranks[1, 1], aicc, onset], selected[3:6], atol=1e-6, rtol=0.)
     np.testing.assert_allclose(terms[1], parts, atol=1e-6, rtol=0.)
+    if profile_path is not None:
+        writetable(profile_path, profile, PROFILE_COLUMNS)
+    if figure is not None:
+        import matplotlib.pyplot as plt
+
+        fig = sp.plotThresholdSensitivity(profile)
+        fig.savefig(figure, dpi=160)
+        plt.close(fig)
     print("round    threshold         AICc     onset (days)   selected")
     for row in profile:
         print(f"{row[2]:5.0f} {row[3]:12.6f} {row[4]:12.6f} {row[5]:16.6f} {row[8]:10.0f}")
@@ -74,5 +83,9 @@ def check(rounds):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rounds", type=int, default=5, help="Maximum number of refinement rounds (default 5).")
-    check(parser.parse_args().rounds)
+    parser.add_argument("--rounds", type=int, default=sp.subepidemicFitSettings().refineMaxRounds,
+                        help="Maximum number of refinement rounds (default %(default)s).")
+    parser.add_argument("--figure", type=Path, help="Save the two-panel figure, e.g. us-profile.png.")
+    parser.add_argument("--profile", type=Path, help="Save the nine-column CSV for MATLAB or Python.")
+    args = parser.parse_args()
+    check(args.rounds, args.figure, args.profile)

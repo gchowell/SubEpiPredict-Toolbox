@@ -78,7 +78,9 @@ function S = subepidemicFitSettings()
 %   SCREEN (fittingModifiedLogisticFunctionPatchABC.m)
 %     adaptiveThreshold false by default. Enable to refine local AICc
 %                       minima in the asynchronous threshold profile.
-%     refineMaxRounds   5 midpoint rounds per selected minimum.
+%     plotThresholdSensitivity  false. Set true to save a two-panel PNG
+%                       next to each new ABC file with an adaptive profile.
+%     refineMaxRounds   10 midpoint rounds per selected minimum.
 %     refineMaxMinima   3 local minima per component count.
 %     refineAICcTol     0.01 maximum improvement for early stopping.
 %     refineOnsetTol    0.1 maximum change of the last activation time
@@ -138,7 +140,8 @@ S = struct( ...
     'PIIscale',[], ...
     'evidenceRatioLimit',100, ...
     'firstThresholdStartFactor',3, ...
-    'adaptiveThreshold',false,'refineMaxRounds',5,'refineMaxMinima',3, ...
+    'adaptiveThreshold',false,'plotThresholdSensitivity',false, ...
+    'refineMaxRounds',10,'refineMaxMinima',3, ...
     'refineAICcTol',0.01,'refineOnsetTol',0.1, ...
     'notIdentifiedRatio',0.5);
 
@@ -159,7 +162,7 @@ if exist('options_fit_settings','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold'};
+flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold','plotThresholdSensitivity'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
