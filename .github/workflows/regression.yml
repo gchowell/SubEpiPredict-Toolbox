@@ -1,0 +1,68 @@
+
+December 23, 2026 · MATLAB and Python · Fit revision `m7`
+
+The new sensitivity figure shows how much the estimated onset of a sub-epidemic changes when you search between points on the original threshold grid. You can plot a saved refinement profile without repeating the fit.
+
+## What changed since v2.2.0
+
+- **Up to 10 refinement rounds per local minimum.** The previous default was 5. The search can stop earlier when both the AICc and onset tolerances are met. An explicit `refineMaxRounds` setting still takes precedence.
+- **Two-panel sensitivity figure.** `plotThresholdSensitivity` shows the change in AICc relative to the best fit in one local search, first against the threshold and then against the onset of the last component. An open square marks the original grid fit and an orange diamond marks the selected fit.
+- **Optional PNG export.** New fits with an eligible profile can save a `-thresholdSensitivity.png` file beside the ABC MAT file. Plotting leaves fitted parameters and model rankings unchanged.
+
+The original grid search remains the default. Adaptive refinement applies to asynchronous models with at least two components. An improved fit replaces its original grid candidate without increasing the number of ensemble candidates.
+
+## U.S. example
+
+In the bundled example using daily U.S. COVID-19 deaths through May 11, 2020, refinement moved the estimated onset of the second component **3.47 days earlier** and lowered AICc by **1.33**.
+
+| Measure | Original grid | Refined |
+| --- | ---: | ---: |
+| Onset threshold | 1,140.55 | 534.63 |
+| Second onset, days from the first observation | 24.73 | 21.26 |
+| AICc | 892.13 | 890.81 |
+
+The search found the selected fit in round 5 and met both stopping tolerances in round 7. The dashed line at ΔAICc = 2 is a visual guide. The plot cannot establish a confidence interval for onset or determine how many sub-epidemics the data support.
+
+## Try the figure without refitting
+
+Start in the repository root with the full package extracted. Both examples read the same 15-row profile in `docs`. You can also pass the path to an existing ABC MAT file or a refinement profile CSV.
+
+**MATLAB**
+
+```matlab
+addpath(fullfile(pwd,'ensemble n-subepidemic code v1.0'))
+root = fileparts(fileparts(which('plotThresholdSensitivity')));
+plotThresholdSensitivity(fullfile(root,'docs','USA-refinementProfile.csv'))
+```
+
+**Python** with `subepipredict` installed
+
+```python
+import matplotlib.pyplot as plt
+import subepipredict as sp
+
+sp.plotThresholdSensitivity("docs/USA-refinementProfile.csv")
+plt.show()
+```
+
+## Enable refinement and automatic export
+
+Both options are off by default. In MATLAB, uncomment these lines in `options_fit_settings.m`.
+
+```matlab
+U.adaptiveThreshold = true;
+U.plotThresholdSensitivity = true;
+```
+
+In Python, pass the following dictionary as the `fit_settings` argument to the fit driver.
+
+```python
+fit_settings = dict(adaptiveThreshold=True, plotThresholdSensitivity=True)
+```
+
+## Upgrade and validation
+
+- Regenerate saved rankings under fit revision `m7` before forecasting with the new settings. To retain the previous five-round limit, set `refineMaxRounds` to `5`. Changing only the plot option does not trigger a refit.
+- Python 3.12 passed 344 regression tests and 41 focused checks in separate runs. GNU Octave 7.3 and 9.4 passed the portable refinement and plotting checks. The new MATLAB code passed syntax checks. Native MATLAB execution of the new plotting function remains unverified.
+
+See `docs/adaptive-threshold.md` in the release package for the example figure, configuration options and test commands.
