@@ -2,7 +2,9 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [Phatss,npatches,onset_thr,curves,bestfit,data1,P0,AICc_best,factor1,d,bootstrapDiagnostics]=fittingModifiedLogisticFunctionMultiple(RMSES,PS,data1,DT,epidemic_period,M,flagX,numstartpoints,rank1)
+function [Phatss,npatches,onset_thr,curves,bestfit,data1,P0,AICc_best,factor1,d,bootstrapDiagnostics]=fittingModifiedLogisticFunctionPatchMultiple(RMSES,PS,data1,DT,epidemic_period,M,flagX,numstartpoints,rank1,doPlot)
+% As in the ABC screen, pass false for doPlot to run headlessly.
+if nargin<10, doPlot=~exist('OCTAVE_VERSION','builtin'); end
 
 global flag1 timevect ydata yfit calibrationperiod1
 
@@ -26,7 +28,7 @@ global smoothfactor1
 
 global LBe UBe
 
-close all
+if doPlot, close all; end
 
 % <=============================================================================================>
 % <========== Load previously inferred models according to AICc (best to worst fits) ===========>
@@ -105,10 +107,8 @@ numparams=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed,freeMask);
 
 I0=data(1); % initial condition
 
-hold on
-
 % Same series as the screen fitted (raw counts for count likelihoods).
-ydata=subepidemicFitSeries(data,smoothfactor1,method1,fitSettings);
+[ydata,fitSeriesInfo]=subepidemicFitSeries(data,smoothfactor1,method1,fitSettings);
 
 % Explicit fit context: the objective reads nothing from globals.
 context=struct('timevect',timevect,'ydata',ydata,'I0',I0, ...
@@ -161,34 +161,20 @@ d_hat=P(end);
     onset_thr,flag1,rs_hat,ps_hat,as_hat,Ks_hat,odeOptions);
 
 
-figure(10)
-tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
-nexttile(1)
-for j=1:npatches
-    
-    incidence1=patchIncidence(:,j);
-    
-    plot(timevect,incidence1)
-    hold on
-    
-end
-
-
-
 bestfit=totinc;
 
 
-if method1==0 & dist1==0 % normal distribution of the error structure
+if method1==0 && dist1==0 % normal distribution of the error structure
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 01 June 2022
     factor1=sqrt(var1);
 
-elseif method1==6 & dist1==6
+elseif method1==6 && dist1==6
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 04 Oct 2024
     factor1=sqrt(var1)/sqrt(2);  % scale parameter: b= sigma/sqrt(2);
 
-elseif method1==3 | method1==4 | method1==5
+elseif any(method1==[3 4 5])
 
     % Revision 2026-11: the synthetic datasets of this ranked model are drawn
     % with ITS OWN fitted dispersion. Before, factor1 kept the value the
@@ -198,22 +184,24 @@ elseif method1==3 | method1==4 | method1==5
 
 end
 
-
-
-
-        
-plot(timevect,totinc,'r')
-hold on
-plot(timevect,data,'bo')
-xlabel('Time (days)');
-ylabel('incidence fit')
-
-title(strcat('Num. Subepidemics=',num2str(npatches),'; AICc=',num2str(AICc_best,6)))
-
-legend(strcat('Sub-epidemics=',num2str(npatches),'; C_{thr}=',num2str(onset_thr)))
-set(gca,'FontSize',24)
-set(gcf,'color','white')
-
+if doPlot
+    figure(10)
+    tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
+    nexttile(1)
+    for j=1:npatches
+        plot(timevect,patchIncidence(:,j))
+        hold on
+    end
+    plot(timevect,totinc,'r')
+    hold on
+    plot(timevect,data,'bo')
+    xlabel('Time (days)');
+    ylabel('incidence fit')
+    title(strcat('Num. Subepidemics=',num2str(npatches),'; AICc=',num2str(AICc_best,6)))
+    legend(strcat('Sub-epidemics=',num2str(npatches),'; C_{thr}=',num2str(onset_thr)))
+    set(gca,'FontSize',24)
+    set(gcf,'color','white')
+end
 
 % <=============================================================================================>
 % <======================== Vector with parameter estimates ====================================>
@@ -260,13 +248,14 @@ for real=1:M
      
     yirData=AddPoissonError(yi,1,dist1,factor1,d_hat);
     
+    % Save the raw draw and keep I0 fixed. Repeat only the smoothing
+    % actually used for the original fit, once per synthetic dataset.
     curves(:,real)=yirData;
-    
-    I0=data(1); % initial condition
-    
     ydata=yirData;
-
-    bootContext.ydata=yirData;
+    if fitSeriesInfo.smoothingSpan>1
+        ydata=subepidemicFitSeries(yirData,fitSeriesInfo.smoothingSpan,method1,fitSettings);
+    end
+    bootContext.ydata=ydata;
 
     [Pboot,fvalBoot,bootInfo]=fitSubepidemicModel(bootContext,P,LB,UB,isLog,[], ...
         fitSettings.bootstrapStarts,fitSettings);

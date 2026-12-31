@@ -1199,7 +1199,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     I0 = float(data[0])  # initial condition
 
     # Same series as the screen fitted (raw counts for count likelihoods).
-    ydata, _ = subepidemicFitSeries(data, smoothfactor1, method1, fitSettings)
+    ydata, fitSeriesInfo = subepidemicFitSeries(data, smoothfactor1, method1, fitSettings)
 
     # Explicit fit context: the objective reads nothing from globals.
     context = Struct(
@@ -1307,8 +1307,12 @@ def fittingModifiedLogisticFunctionPatchMultiple(
 
     for real in range(M):
         yirData = AddPoissonError(yi, 1, dist1, factor1, d_hat, rng)[:, 0]
+        # Keep the raw draw and original I0. Only the refit target receives
+        # the same smoothing as the observed series.
         curves[:, real] = yirData
         bootContext.ydata = yirData
+        if fitSeriesInfo.smoothingSpan > 1:
+            bootContext.ydata = subepidemicFitSeries(yirData, fitSeriesInfo.smoothingSpan, method1, fitSettings)[0]
 
         Pboot, fvalBoot, bootInfo = fitSubepidemicModel(
             bootContext, P, LB, UB, isLog, None, fitSettings.bootstrapStarts, fitSettings, rng

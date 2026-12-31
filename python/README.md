@@ -1,6 +1,6 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m8** (fit revision `m8`, unreleased). Refit saved analyses before forecasting. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+**Version 2.3.0+m9** (fit revision `m9`, unreleased). Refit saved analyses before forecasting. Bootstrap refits now apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
 
 [Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
 
@@ -87,7 +87,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m8` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m9` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -202,7 +202,7 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m8`**
+**Compare current fits under `m9`**
 
 First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
@@ -212,7 +212,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m8`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m8.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m9`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m9.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

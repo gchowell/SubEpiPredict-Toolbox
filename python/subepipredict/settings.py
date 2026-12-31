@@ -29,7 +29,8 @@ from .utils import rng as _seed_rng
 # m6: optional adaptive onset threshold refinement following the fixed grid
 # m7: allow ten refinement rounds by default
 # m8: seed-aware capacities, r floor for flags 0-2, and exact zero-mean scores
-FIT_REVISION = "m8"
+# m9: apply the calibration smoothing rule to each bootstrap refit
+FIT_REVISION = "m9"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,

@@ -4,6 +4,12 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m9 — unreleased (fit revision m9)
+
+- Bootstrap refits in MATLAB and Python now apply the calibration smoothing rule once to each synthetic series. The stored observations, initial condition and forecast draws stay on their original scale.
+- The change affects least squares and absolute deviations when the effective span exceeds one. Poisson and negative-binomial fits use raw counts by default. If smoothed count fitting is explicitly enabled, refits follow that setting too.
+- Refit under m9 before computing intervals or forecasts. Run `testBootstrapSmoothing` from the MATLAB code directory or `python -m pytest tests/test_bootstrap_smoothing.py` from the Python directory.
+
 ## 2.3.0+m8 — unreleased (fit revision m8)
 
 - Refit previously saved models. Flags 0–2 default to a lower rate limit of 0.0001. For flags 1–5, each capacity must exceed its own initial state. The default upper bound is the smaller of one billion and 1,000 times the larger of one and the sum of absolute calibration counts.

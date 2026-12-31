@@ -47,7 +47,8 @@ function varargout = subepidemicFitSignature(saved)
 %   'm6'  Optional adaptive refinement of threshold profiles.
 %   'm7'  Default adaptive refinement round limit increased to ten.
 %   'm8'  Component-specific K bounds, r floor and exact zero means.
-fitRevision = 'm8';
+%   'm9'  Bootstrap refits use the calibration smoothing rule.
+fitRevision = 'm9';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction', ...
     'plotThresholdSensitivity'};
