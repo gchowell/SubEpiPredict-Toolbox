@@ -31,7 +31,7 @@ from .errors import SubEpiPredictError, subepidemicWarning
 from .identifiability import subepidemicBoundSummary, subepidemicIdentifiability, subepidemicPrintPII
 from .likelihood import subepidemicObjective
 from .model import simulateSubepidemic, subepidemicOdeOptions, unpackSubepidemicParameters
-from .noise import AddPoissonError, getMeanVarianceRatio
+from .noise import AddPoissonError, _bootstrap_dispersion
 from .refinement import PROFILE_COLUMNS, SUMMARY_COLUMNS, refine_screen
 from .search import (
     _map_toU,
@@ -1063,12 +1063,8 @@ def fittingModifiedLogisticFunctionPatchABC(
     if verbose:
         print("Best model of the screen: %d sub-epidemic(s), onset threshold %s." % (npatches, num2str(onset_thr)))
 
-    if method1 == 0 and dist1 == 2:  # calculate the overdispersion factor
-        # estimate dispersion in data
-        binsize1 = 7
-        ratios, _ = getMeanVarianceRatio(data, binsize1, 2)
-        index1 = ratios[:, 0] > 0
-        factor1 = float(np.mean(ratios[index1, 0])) if np.any(index1) else math.nan
+    # For least squares with dist1=2 the factor is specific to each
+    # accepted rank. Leave it unset until the bootstrap stage.
 
     screen = Struct(
         rankingComponents=rankingComponents,
@@ -1151,9 +1147,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     rank1 : rank of the model to bootstrap (ONE-BASED: 1 is the best model)
     method1, dist1, onset_fixed, smoothfactor1 : the settings MATLAB reads
         from global variables
-    factor1 : variance-to-mean factor for ``method1 = 0`` with ``dist1 = 2``
-        (estimated by the driver); for the other error structures it is
-        computed here
+    factor1 : retained for compatibility. Least squares with ``dist1=2``
+        computes its own factor for this rank using ``dispersionMethod``.
 
     Returns
     -------
@@ -1258,7 +1253,17 @@ def fittingModifiedLogisticFunctionPatchMultiple(
 
     bestfit = totinc
 
-    if method1 == 0 and dist1 == 0:  # normal distribution of the error structure
+    dispersion = None
+    if method1 == 0 and dist1 == 2:
+        dispersion = _bootstrap_dispersion(data, bestfit, numparams - 1, fitSettings.dispersionMethod)
+        factor1 = dispersion.factor1
+        if not math.isfinite(dispersion.phi):
+            subepidemicWarning(
+                "SubEpiPredict:Dispersion",
+                "Rank %d has no finite %s dispersion estimate. Using Poisson noise for this rank.",
+                rank1, dispersion.method,
+            )
+    elif method1 == 0 and dist1 == 0:  # normal distribution of the error structure
         var1 = np.sum((bestfit - data) ** 2) / (bestfit.size - numparams)
         factor1 = float(np.sqrt(var1))
     elif method1 == 6 and dist1 == 6:
@@ -1305,6 +1310,8 @@ def fittingModifiedLogisticFunctionPatchMultiple(
         polishRun=np.zeros(M, dtype=bool), polishImproved=np.zeros(M, dtype=bool), nAtBound=np.full(M, np.nan),
         fval=np.full(M, np.nan),
     )  # fmt: skip
+    if dispersion is not None:
+        bootstrapDiagnostics.dispersion = dispersion
     bootContext = Struct(context, bootstrapRefit=True)
 
     # Bootstrap counts for user-facing diagnostics only.

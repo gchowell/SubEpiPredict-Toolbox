@@ -49,7 +49,7 @@ def test_invalid_fit_settings_are_refused(override):
 
 def test_fit_signature_ignores_report_only_settings():
     base = sp.subepidemicFitSignature()
-    assert base.fitRevision == "m10" and "PIIscale" not in base.settings and "rngSeed" in base.settings
+    assert base.fitRevision == "m11" and "PIIscale" not in base.settings and "rngSeed" in base.settings
     same, differences = sp.subepidemicFitSignature(base, compare=True)
     assert same and differences == []
     assert base.settings.legacyBounds is False
@@ -248,3 +248,23 @@ def test_warning_log_counts_kinds_and_prints_a_summary(capsys):
     assert sp.subepidemicWarningLog("get") == []
     with pytest.raises(SubEpiPredictError):
         sp.subepidemicWarningLog("nothing")
+
+
+def test_empirical_dispersion_by_rank():
+    from subepipredict.noise import _bootstrap_dispersion
+
+    settings = sp.subepidemicFitSettings
+    assert settings({}).dispersionMethod == "pearson"
+    assert settings(dict(dispersionMethod="legacy")).dispersionMethod == "legacy"
+    with pytest.raises(SubEpiPredictError, match="dispersionMethod"):
+        settings(dict(dispersionMethod="typo"))
+    y, mu = [8, 1, 4, 8, 10], [8, .1, 1, 4, 10]
+    first = _bootstrap_dispersion(y, mu, 1, "pearson")
+    assert first.nUsed == 3 and first.dof == 2 and first.excludedSmallMean == 1
+    assert first.phi == first.factor1 == 6.5 and not first.poissonFallback
+    second = _bootstrap_dispersion(y, y, 1, "pearson")
+    assert second.poissonFallback and second.factor1 == 1 and second.phi == 0
+    short = _bootstrap_dispersion(y, mu, 3, "pearson")
+    assert short.poissonFallback and short.factor1 == 1 and np.isnan(short.phi)
+    legacy = _bootstrap_dispersion(np.arange(1, 9), np.arange(1, 9), 0, "legacy")
+    assert legacy.factor1 == pytest.approx(7 / 6)

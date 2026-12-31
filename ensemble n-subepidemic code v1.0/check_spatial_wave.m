@@ -1,5 +1,5 @@
 function R = check_spatial_wave(mode,B,spRoot,swRoot)
-%CHECK_SPATIAL_WAVE Compare SubEpiPredict m10 with SpatialWavePredict SW-19.
+%CHECK_SPATIAL_WAVE Compare SubEpiPredict m11 with SpatialWavePredict SW-20.
 %   Run from the SubEpiPredict MATLAB code directory in a fresh session.
 %   R = check_spatial_wave('quick',3)   % select simulateSpatialWave.m
 %   R = check_spatial_wave('quick',3,spRoot,swRoot) % batch, no file picker
@@ -41,11 +41,11 @@ guard=onCleanup(@() restore(home,originalPath,state,aux,prior)); %#ok<NASGU>
 spSub='ensemble n-subepidemic code v1.0';
 swSub='spatialWave_subepidemicFramework code';
 spFile='simulateSubepidemic.m'; swFile='simulateSpatialWave.m';
-spInfo={spSub,spFile,'m10','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
-swInfo={swSub,swFile,'SW-19','fitSpatialWaveModel.m','testSpatialWaveReproducibility.m'};
+spInfo={spSub,spFile,'m11','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
+swInfo={swSub,swFile,'SW-20','fitSpatialWaveModel.m','testSpatialWaveReproducibility.m'};
 if nargin<3, spRoot=fileparts(mfilename('fullpath')); end
 sp=codeFolder(spRoot,spInfo{:});
-if nargin<4, swRoot=pickSimulator(swFile,'SpatialWavePredict SW-19'); end
+if nargin<4, swRoot=pickSimulator(swFile,'SpatialWavePredict SW-20'); end
 sw=codeFolder(swRoot,swInfo{:});
 fprintf('One subepidemic, %s mode, %d refits per case.\n',mode,B);
 fprintf('SubEpiPredict     %s\nSpatialWavePredict %s\n',sp,sw);
@@ -89,7 +89,7 @@ for j=1:size(cases,1)
 end
 R.status='PASS';
 fprintf('PASS  Nine shared method/distribution pairs, %d paired refits, 14 leads, 23 quantiles.\n',9*B);
-fprintf('PASS  Pearson / Poisson (2,1) checked against its formula in SW-19 only.\n');
+fprintf('PASS  Pearson / Poisson (2,1) checked against its formula in SW-20 only.\n');
 fprintf('Max absolute score difference %.6g. Parameter and score tolerance %g * (1 + magnitude).\n', ...
     max(R.summary(:,end)),tol);
 end
@@ -188,6 +188,7 @@ end
 
 function clearShared()
 clear getAICc get_nparams modifiedLogisticGrowthPatch AddPoissonError getMeanVarianceRatio
+clear rankedBootstrapDispersion estimatePearsonDispersion
 clear computeQuantiles computeWIS computeforecastperformance wisFromQuantiles
 clear fittingModifiedLogisticFunctionPatchABC fittingModifiedLogisticFunctionPatchMultiple
 clear subepidemicFitSettings spatialWaveFitSettings options_fit_settings options_fit_settings_sw
@@ -224,13 +225,13 @@ shared={'getAICc','get_nparams','modifiedLogisticGrowthPatch','AddPoissonError',
     'computeforecastperformance','fittingModifiedLogisticFunctionPatchABC', ...
     'fittingModifiedLogisticFunctionPatchMultiple'};
 if sw
-    tag='SW-19';
+    tag='SW-20';
     core={'spatialWaveFitRevision','spatialWaveFitSettings','spatialWaveFitSeries', ...
         'spatialWaveSearchSpace','spatialWaveObjective','simulateSpatialWave','fitSpatialWaveModel', ...
         'spatialWaveRandomDraw','testSpatialWaveReproducibility','spatialWaveStartPoints', ...
         'spatialWaveBootstrapRefits','spatialWaveErrorStructure','testSW18','testForecastRevisions'};
 else
-    tag='m10';
+    tag='m11';
     core={'subepidemicFitSignature','subepidemicFitSettings','subepidemicFitSeries', ...
         'subepidemicSearchSpace','subepidemicObjective','simulateSubepidemic', ...
         'subepidemicRandomDraw','testSubepidemicReproducibility','subepidemicStartPoints', ...
@@ -241,14 +242,14 @@ for f=[shared core]
         'Missing or shadowed %s for %s. Use a complete updated copy and a fresh path.',f{1},tag);
 end
 if sw
-    assert(strcmp(spatialWaveFitRevision(),tag),'Expected SW-19.');
+    assert(strcmp(spatialWaveFitRevision(),tag),'Expected SW-20.');
     S=spatialWaveFitSettings();
     S.weekdayAdjustment=false; S.modelErrorIntervals=false;
     opt=spatialWaveOdeOptions();
     evalc('testSW18(); testForecastRevisions(); testSpatialWaveReproducibility();');
 else
     sig=subepidemicFitSignature();
-    assert(strcmp(sig.fitRevision,tag),'Expected m10.');
+    assert(strcmp(sig.fitRevision,tag),'Expected m11.');
     S=subepidemicFitSettings();
     opt=subepidemicOdeOptions();
     evalc('testBootstrapSmoothing(); testSubepidemicReproducibility();');
@@ -481,7 +482,7 @@ end
 if native && sw
     [est,diag]=spatialWaveBootstrapRefits(c,raw,P,lo,hi,lg,sets,S,false);
     assert(all(diag.success) && ~any(diag.usedFallback) && all(diag.nActive==1), ...
-        'SW-19 unresolved bootstrap fit for (%d,%d). Check diagnostics.',m,dist);
+        'SW-20 unresolved bootstrap fit for (%d,%d). Check diagnostics.',m,dist);
     obj=diag.fval(:);
 else
     est=zeros(B,numel(P)); obj=zeros(B,1);
@@ -505,16 +506,17 @@ for j=1:B
     pred(:,20*(j-1)+(1:20))=draw(seed,'forecast',1,j,@AddPoissonError,cumsum(model(:,j)),20,dist,s,est(j,end));
 end
 train=[c.timevect y]; truth=[(0:T-1)' allY];
+if sw, point=spatialWavePointForecast(pred); else, point=subepidemicPointForecast(pred); end
 [~,W,~,Q,lead]=computeWIS(train,truth,pred,H);
 % Assign every output directly so MATLAB resolves the indexed values as arrays.
 [~,~,~,~,~,rmseByLead,mseByLead,maeByLead,coverageByLead,misByLead] = ...
-    computeforecastperformance(train,truth,model,pred,H);
+    computeforecastperformance(train,truth,point,pred,H);
 assert(isequal(size(Q),[H 23]) && all(all(diff(Q,1,2)>=-1e-10)) && all(Q(:)>=0));
 scores=[rmseByLead(:,2) mseByLead(:,2) maeByLead(:,2) ...
     coverageByLead(:,2) misByLead(:,2) W(:,2) lead(:)];
 assert(isequal(size(scores),[14 7]) && all(isfinite(scores(:))));
 checkClose(W(end,2),mean(lead),1e-9,'mean WIS');
-checkClose(maeByLead(end,2),mean(abs(median(model(n+1:end,:),2)-allY(n+1:end))),1e-9,'model median MAE');
+checkClose(maeByLead(end,2),mean(abs(Q(:,12)-allY(n+1:end))),1e-9,'predictive median MAE');
 row=struct('initialStarts',stripQ(starts,sw),'refitStarts',stripQ(vertcat(sets{:}),sw), ...
     'span',c.smoothingSpan,'target',c.ydata,'params',stripQ(P,sw), ...
     'objective',v,'AICc',ic,'k',k,'nEff',ne,'fit',fit,'scale',scale, ...
@@ -534,9 +536,12 @@ switch dist
     case 1
         s=1; % ignored by the Poisson generator
     case 2
-        ratios=getMeanVarianceRatio(y,7,2);
-        s=mean(ratios(ratios(:,1)>0,1));
-        assert(isfinite(s) && s>1,'The SARS test expects overdispersion.');
+        use=isfinite(y) & isfinite(fit) & fit>=0.5;
+        use(1)=false;
+        dof=nnz(use)-(k-1);
+        s=1;
+        if dof>0, s=max(1,sum((y(use)-fit(use)).^2./fit(use))/dof); end
+        checkClose(rankedBootstrapDispersion(y,fit,k),s,1e-10,'Pearson scale');
     otherwise
         s=p(end-1);
 end
@@ -648,6 +653,10 @@ for j=1:size(cases,1)
             ranking,params,data,1,rows,B,1,3,1,false);
     end
     assert(n==1 && all(info.success) && ~any(info.usedFallback));
+    if method1==0 && dist1==2
+        assert(strcmp(info.dispersion.method,'pearson') && info.dispersion.numModelParams==0);
+        checkClose(info.dispersion.factor1,noiseScale(2,y,fit(:),1,[]),1e-10,'fixed-fit dispersion');
+    end
     assert(size(raw,2)==B && all(raw(1,:)==y(1)) && ~isequal(raw(:,1),raw(:,2)));
     result{j}=struct('refits',P,'fit',fit(:),'raw',raw,'ic',full(ic),'objectives',info.fval(:));
 end
@@ -656,6 +665,7 @@ end
 function resetShared()
 clear fittingModifiedLogisticFunctionPatchABC fittingModifiedLogisticFunctionPatchMultiple
 clear getAICc get_nparams modifiedLogisticGrowthPatch AddPoissonError getMeanVarianceRatio
+clear rankedBootstrapDispersion estimatePearsonDispersion
 clear options_fit_settings options_fit_settings_sw
 end
 

@@ -24,7 +24,7 @@ rehash
 U=struct('useParallel',false,'rLB',2,'rUB',2,'pLB',0,'pUB',0);
 save('controls.mat','U','-mat');
 base=subepidemicFitSignature();
-assert(strcmp(base.fitRevision,'m10') && ~base.settings.adaptiveThreshold);
+assert(strcmp(base.fitRevision,'m11') && ~base.settings.adaptiveThreshold);
 defaults=subepidemicFitSettings();
 assert(defaults.refineMaxRounds==10 && ~defaults.plotThresholdSensitivity);
 assert(~isfield(base.settings,'plotThresholdSensitivity'));

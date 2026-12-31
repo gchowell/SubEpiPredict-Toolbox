@@ -106,7 +106,7 @@ ensWeights2=ensWeights2/sum(ensWeights2);
 
 % Median and 95% limits of the ensemble. They are computed here, not in the
 % plot section, because the forecast files below need them with or without plots.
-ensLimits=subepidemicWeightedQuantile(curvesforecasts2,[0.025 0.5 0.975],ensWeights2);
+[issuedPoint,predictiveMean,ensLimits]=subepidemicPointForecast(curvesforecasts2,ensWeights2);
 ensMedian=ensLimits(:,2);
 
 LB1=ensLimits(:,1)';
@@ -116,13 +116,13 @@ UB1=ensLimits(:,3)';
 UB1=(UB1>=0).*UB1;
 
 % store forecast curves
-forecast1=[ensMedian ensLimits(:,3) ensLimits(:,1)];
+forecast1=[issuedPoint UB1' LB1'];
 
 modelMedian = subepidemicWeightedQuantile(curvesforecasts1,0.5,ensWeights1);
 pointForecast = [];
 if nargout >= 16 && getperformance && forecastingperiod>0
     rows = size(data1,1)+(1:forecastingperiod);
-    pointForecast = modelMedian(rows);
+    pointForecast = issuedPoint(rows);
 end
 [quantilesc,quantilesf]=computeQuantiles(data1,curvesforecasts2,forecastingperiod,ensWeights2);
 
@@ -170,7 +170,7 @@ if printscreen1
 
     %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
-    line1=plot(timevect2,ensMedian,'r-');
+    line1=plot(timevect2,issuedPoint,'r-');
 
     set(line1,'LineWidth',2)
 
@@ -332,7 +332,7 @@ if getperformance
 
     %%  compute performance metrics
 
-    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,curvesforecasts1,curvesforecasts2,forecastingperiod*getperformance,ensWeights1,ensWeights2);
+    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,issuedPoint,curvesforecasts2,forecastingperiod*getperformance,[],ensWeights2);
 
     [WISC,WISFS]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod*getperformance,ensWeights2);
 
@@ -342,7 +342,7 @@ else
     % scores need only the calibration data. (They were NaN before, so the file
     % performance-calibration-Ensemble-... of a forecast issued without scores
     % was empty.) The forecast scores stay NaN.
-    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1]=computeforecastperformance(data1,data1,curvesforecasts1,curvesforecasts2,0,ensWeights1,ensWeights2);
+    [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1]=computeforecastperformance(data1,data1,issuedPoint,curvesforecasts2,0,[],ensWeights2);
 
     RMSEFS_model1=NaN; MSEFS_model1=NaN; MAEFS_model1=NaN; PIFS_model1=NaN; MISFS_model1=NaN;
 
@@ -357,5 +357,5 @@ else
     observed = [data1(:,2);NaN(forecastingperiod,1)];
 end
 
-T = subepidemicForecastTable(dateColumns,DT,observed,ensMedian,LB1,UB1,modelMedian);
+T = subepidemicForecastTable(dateColumns,DT,observed,ensMedian,LB1,UB1,modelMedian,predictiveMean);
 writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))

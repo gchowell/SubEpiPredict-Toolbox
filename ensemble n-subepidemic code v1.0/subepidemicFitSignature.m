@@ -49,7 +49,8 @@ function varargout = subepidemicFitSignature(saved)
 %   'm8'  Component-specific K bounds, r floor and exact zero means.
 %   'm9'  Bootstrap refits use the calibration smoothing rule.
 %   'm10' Separate random streams and generate starts on free coordinates.
-fitRevision = 'm10';
+%   'm11' Estimate empirical dispersion from each ranked fit.
+fitRevision = 'm11';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction', ...
     'plotThresholdSensitivity'};

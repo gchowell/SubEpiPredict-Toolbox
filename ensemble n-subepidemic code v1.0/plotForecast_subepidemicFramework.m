@@ -271,7 +271,12 @@ for run_id=-1
 
         %strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagx(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat')
 
+        bootstrapDiagnostics=[]; % Legacy ranks may have no dispersion diagnostics.
         load (strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagx(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat'))
+        if method1==0 && dist1==2 && ~isfield(bootstrapDiagnostics,'dispersion')
+            warning('SubEpiPredict:LegacyDispersion', ...
+                'Rank %d uses its saved legacy factor. Refit to use Pearson dispersion.',rankx);
+        end
 
 
         caddate1 = forecastConfig.stamp;
@@ -561,15 +566,16 @@ for run_id=-1
 
         end
 
-        LB1=quantile(curvesforecasts2',0.025);
+        [issuedPoint,predictiveMean,rankLimits]=subepidemicPointForecast(curvesforecasts2);
+        LB1=rankLimits(:,1)';
         LB1=(LB1>=0).*LB1;
 
-        UB1=quantile(curvesforecasts2',0.975);
+        UB1=rankLimits(:,3)';
         UB1=(UB1>=0).*UB1;
 
         if rank1==1 %top model
             %store forecast for top-ranking subepidemic model
-            forecasts_best=[forecasts_best;[median(curvesforecasts2(end-forecastingperiod+1:end,:),2) LB1(end-forecastingperiod+1:end)' UB1(end-forecastingperiod+1:end)']];
+            forecasts_best=[forecasts_best;[issuedPoint(end-forecastingperiod+1:end) LB1(end-forecastingperiod+1:end)' UB1(end-forecastingperiod+1:end)']];
         end
 
         if printscreen1
@@ -587,7 +593,7 @@ for run_id=-1
             set(h(1),'FaceColor',[1 1 1]);
             set(h(2),'FaceColor',[0.8 0.8 0.8]);
 
-            line1=plot(timevect2,median(curvesforecasts2,2),'r-');
+            line1=plot(timevect2,issuedPoint,'r-');
 
             set(line1,'LineWidth',2)
 
@@ -681,8 +687,8 @@ for run_id=-1
             observed = [data1(:,2);NaN(forecastingperiod,1)];
         end
 
-        T = subepidemicForecastTable(dateColumns,DT,observed,median(curvesforecasts2,2), ...
-            LB1,UB1,median(curvesforecasts1,2));
+        T = subepidemicForecastTable(dateColumns,DT,observed,rankLimits(:,2), ...
+            LB1,UB1,median(curvesforecasts1,2),predictiveMean);
         writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
         datalatest2=[data1;[timevect2' data2]];
@@ -691,7 +697,7 @@ for run_id=-1
         % <========== Get forecast performance metrics for the model (if getperformance=1) =====================================>
         % <==================================================================================================>
 
-        [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,curvesforecasts1,curvesforecasts2,forecastingperiod*getperformance);
+        [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,datalatest2,issuedPoint,curvesforecasts2,forecastingperiod*getperformance);
 
         [WISC,WISFS,~,~,wisAtModel]=computeWIS(data1,datalatest2,curvesforecasts2,forecastingperiod*getperformance);
 
@@ -721,7 +727,7 @@ for run_id=-1
 
             % every horizon, not only the last (revision i)
             scoreRows = size(data1,1)+(1:forecastingperiod);
-            modelSteps = pointCoverageAtLead(quantilesf,datalatest2(scoreRows,2),median(curvesforecasts1(scoreRows,:),2));
+            modelSteps = pointCoverageAtLead(quantilesf,datalatest2(scoreRows,2),issuedPoint(scoreRows));
             scoresByHorizon=[scoresByHorizon;[rankx+zeros(forecastingperiod,1) MAEFS_model1(:,1) MAEFS_model1(:,2) MSEFS_model1(:,2) PIFS_model1(:,2) WISFS(:,2) wisAtModel modelSteps]]; %#ok<AGROW>
 
         end

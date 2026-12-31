@@ -2,11 +2,11 @@
 
 SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB. It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
 
-**Version 2.3.0+m10** (fit revision `m10`, unreleased). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
+**Version 2.3.0+m11** (fit revision `m11`, unreleased). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
 
-[Quick start](#quick-start) · [Single-component validation](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
+[Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
-**Refit saved models when upgrading to m10.** The same seed now selects independent sequences for the search, bootstrap data, refit starts and predictive noise. Bootstrap refits use the same moving average as calibration. The [growth bounds](#model-settings) and [comparison with GrowthPredict](docs/single-growth-validation.md) introduced with m8 still apply.
+**Refit saved models when upgrading to m11.** Each ranked least-squares model with empirical negative binomial noise now estimates dispersion from its fitted residuals. The same seed selects independent sequences for the search, bootstrap data, refit starts and predictive noise. Bootstrap refits use the same moving average as calibration. The [growth bounds](#model-settings) and [comparison with GrowthPredict](docs/single-growth-validation.md) introduced with m8 still apply.
 
 [See how the grid affects the estimated onset](#how-sensitive-is-the-second-onset). The original threshold grid remains the default. Optional refinement now allows up to **10 rounds** per local minimum. [Plot the included profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
 
@@ -45,7 +45,7 @@ Run_Fit_subepidemicFramework(areaColumn, origin);
     plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
 ```
 
-Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m10` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
+Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m11` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
 
 The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
 
@@ -197,7 +197,11 @@ plot_nsubepidemic(1, [0.18 0.18 0.18], [0.98 0.98 0.98], [], ...
 
 ## Forecast evaluation
 
-Forecast trajectory CSVs include `predictive_median` (the issued 0.50 quantile after observation noise), `model_median` (before observation noise), and `point_forecast` (the value used for MAE, MSE and RMSE). The numeric flag `point_score_uses_model_median` is 1 for the model median and 0 for the predictive median. This toolbox uses the median of the noise-free trajectories for ranked models and the weighted median of the pooled noise-free trajectories for ensembles. To reproduce MAE and MSE through lead *h*, take the mean absolute and mean squared differences between `data` and `point_forecast` over forecast rows 1 through *h* after calibration.
+The trajectory CSV records the value used for MAE, MSE and RMSE in `point_forecast`. For ranked models and ensembles it equals `predictive_median`, the issued 0.50 quantile after observation noise, floored at zero. Ensembles use the weighted quantile of the pooled predictive draws. The flag `point_score_uses_model_median` is 0. The file retains `model_median` before observation noise and appends `predictive_mean`, the mean of the nonnegative predictive draws with ensemble weights where applicable.
+
+To reproduce MAE or MSE through lead *h*, average absolute or squared differences between `data` and `point_forecast` over forecast rows 1 through *h*. A missing observation makes cumulative coverage unavailable for any horizon that includes it. Later observed leads still have individual scores.
+
+For least squares with empirical negative binomial noise (`method1=0`, `dist1=2`), the default `dispersionMethod='pearson'` compares raw incidence with each accepted fit on the observation scale. It excludes the fixed initial count and fitted means below 0.5, and divides the Pearson sum by the number of usable observations minus the free curve parameter count. An undefined estimate or one at most 1 selects Poisson noise. The rank file stores the estimate and effective factor in `bootstrapDiagnostics.dispersion`. To reproduce the previous seven-observation calculation, set `U.dispersionMethod = 'legacy'` in `options_fit_settings.m` and refit. Forecasts reuse the saved factor.
 
 For cross-toolbox MAE and MSE, use the [issued-median benchmark](docs/point-benchmark/README.md). It scores all supplied forecast files on the same held-out observations and reports the number of shared targets.
 
@@ -205,7 +209,7 @@ In the single-origin score table, `WIS_at_lead` scores the target at lead *h*. `
 
 Run the median regression with `testPointForecastMedians` in the MATLAB code directory. Run the WIS regression with `testIssuedWIS` in the MATLAB code directory or `python -m pytest tests/test_issued_wis.py` in the Python directory.
 
-Each usable bootstrap parameter vector generates a model trajectory and 20 simulated observation series. The forecast CSV reports the median and central 95% interval of the simulated observations. MAE and mean squared error (MSE) use the median of the model trajectories. To reproduce the toolbox's point-error scores, use the trajectory median. WIS and interval coverage use the predictive distribution. [Scoring functions][performance]
+Each usable bootstrap parameter vector generates a model trajectory and 20 simulated observation series. The forecast CSV reports the median and central 95% interval of the simulated observations. WIS and interval coverage use the predictive distribution. [Scoring functions][performance]
 
 | Return from `plotForecast_subepidemicFramework` | Columns in order |
 |---|---|
@@ -328,7 +332,7 @@ The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`
 
 The six [MATLAB reference figures](docs/images/README_figures_info.txt) were generated on December 10, 2026 with revision `m5`. The [sensitivity figure](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) is a separate `m7` example.
 
-To regenerate the six figures under `m10`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
+To regenerate the six figures under `m11`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
 
 ```matlab
 make_readme_figures
@@ -338,9 +342,43 @@ The function refits the quick start, checks the four held-out observations and b
 
 [Model rankings](docs/images/rankings.png) · [Component profiles](docs/images/ranking_profiles.png) · [Parameter distributions](docs/images/parameters.png) · [Ranked forecasts](docs/images/ranked_forecasts.png)
 
-## Reproducibility and troubleshooting
+## One-subepidemic validation
 
-To check one component against SpatialWavePredict SW-19, run `check_spatial_wave('quick',3)` from the MATLAB code folder and select the other toolbox's simulator. Use `check_spatial_wave('native',10)` for MATLAB MultiStart. For Python, run `python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox` with the path to that repository. These comparisons use Singapore SARS, nine shared method and noise combinations, 14 days and 23 quantiles. Compare the two toolboxes within each language. MATLAB, Octave and Python use different random generators.
+**SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
+
+| Environment | Model | Refits per combination | Paired refits | Largest absolute score difference |
+|---|---|---:|---:|---:|
+| MATLAB, native `MultiStart` | Logistic | 10 | 90 | 0 |
+| MATLAB, quick | Logistic | 3 | 27 | 0 |
+| Octave 7.3.0, quick | Logistic | 3 | 27 | 0 |
+| Python, public fit and forecast functions | Generalized logistic | 3 | 27 | 0 |
+
+In native MATLAB, the maximum absolute difference was also zero for parameter estimates, objective values, AICc, bootstrap samples, refitted parameters, forecast trajectories and predictive quantiles. The fixed-parameter checks covered six growth laws, both onset modes and six shared objectives. SpatialWavePredict’s Pearson objective with Poisson noise (`method1=2`, `dist1=1`) passed a separate formula check and is excluded from the nine comparisons.
+
+Both toolboxes also passed `testPointForecastMedians` for individual and weighted ensemble forecasts. The test recomputes MAE and MSE from the issued predictive median, checks the predictive mean and verifies that a missing observation leaves cumulative coverage undefined.
+
+These results measure agreement between the toolboxes within each environment. Estimating interval calibration or forecast accuracy across outbreaks requires separate evaluation.
+
+### Reproduce the comparison
+
+Use complete copies of [SubEpiPredict](https://github.com/gchowell/SubEpiPredict-Toolbox) and [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) at the revisions above. Start MATLAB in SubEpiPredict’s `ensemble n-subepidemic code v1.0` folder. At the prompt, select `simulateSpatialWave.m` in SpatialWavePredict’s `spatialWave_subepidemicFramework code` folder.
+
+```matlab
+R = check_spatial_wave('quick',3);
+T = check_spatial_wave('native',10,R.spRoot,R.swRoot);
+assert(strcmp(R.status,'PASS') && strcmp(T.status,'PASS'))
+disp(array2table(T.summary,'VariableNames',T.columns))
+
+cd(R.spRoot)
+testPointForecastMedians
+cd(R.swRoot)
+testPointForecastMedians
+cd(R.spRoot)
+```
+
+Quick mode uses Statistics and Machine Learning Toolbox. Native mode also requires Optimization Toolbox and Global Optimization Toolbox. For the [Python comparison](python/README.md#one-subepidemic-validation), use the same two repositories.
+
+## Reproducibility and troubleshooting
 
 For a reproducible run, keep the input snapshots and options files with the outputs. Record the Git commit, MATLAB and toolbox versions, seed, `B`, horizon, and weighting scheme. The ranked MAT file stores the fit revision and settings in `fitSignature`. The default seed (`1`) resets the generator at the start of each area's fit and when plotting fits, forecasting, or estimating the reproduction number. Set `U.rngSeed = [];` to manage the stream yourself. [Fit settings][overrides]
 
@@ -353,7 +391,7 @@ The fit and forecast plotters write to the same ranked calibration-score CSV. To
 | MATLAB cannot find an input file or a saved rank | Check the current folder, snapshot date, column, and `cumulative-` prefix. Fit the same series and settings before plotting |
 | The fitter skips a series or retains fewer ranks than requested | Check the retained observations and the candidate diagnostics for inactive components or insufficient data for AICc |
 | An older fit warns that its parameter bounds were rebuilt | The identifiability report uses the current bounds when the saved fit lacks them. Rerun the fit with the intended bounds before interpreting bound-relative diagnostics. |
-| A fit differs from an earlier revision | Refit under m10 and check the saved fit signature. For a sensitivity comparison with m7 limits, use `U.legacyBounds = true`. To also disable the kernel-specific rate limits introduced in m2, set `U.rBoundsByKernel = false`. |
+| A fit differs from an earlier revision | Refit under m11 and check the saved fit signature. For a sensitivity comparison with m7 limits, use `U.legacyBounds = true`. To also disable the kernel-specific rate limits introduced in m2, set `U.rBoundsByKernel = false`. |
 | An AICc differs from a historical run | The AICc is now the complete likelihood of the calibration points after the first one, the same quantity as in GrowthPredict and QuantDiffForecast. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include `sum(log(y!))` (before: twice the objective without it, about -1.09e6 in the quick start). The first point is not counted, because the model starts at the first observation and every fitted curve passes through it: the sample size is `n - 1`, and its residual, which is not zero when least squares is fitted to a moving average, is left out. Least squares counts the residual variance as a parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change; AICc values are not comparable with earlier ones. Within one run the constants are the same for every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation. The rolling forecast fits again a date saved before `m3`. Historical results from revision `m3` are archived in the [December 5 comparison](python/docs/validation/quickstart_vs_matlab.txt). Read the figure settings for the revision and objective used by the displayed plots. |
 | A generalized Richards fit (`flag1 = 2`) differs from one saved before fit revision `m4` | The model is now `r C^p (1 − (C/K)^a)`, with the exponent `a` on `C/K`, as in GrowthPredict. With `p = 1` it is the Richards model (`flag1 = 4`) and with `a = 1` the generalized logistic model (`flag1 = 1`). Before, it was `r C^p (1 − C/K)^a`, a different curve for `a ≠ 1`: estimates of `a`, `r`, and `K` from the two forms are not comparable, and the earlier form is no longer available. Fits with any other `flag1` do not change. The rolling forecast fits again a date saved before `m4`. |
 | `fracUB` is high for `r` in a logistic or Gompertz fit | The estimates reached the upper end of `rRateBounds`, 10 per time step by default. Widen it with `U.rRateBounds` and refit. |
@@ -372,7 +410,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m10`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m11`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 

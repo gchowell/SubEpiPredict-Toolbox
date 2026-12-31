@@ -11,7 +11,7 @@ import numpy as np
 
 from .errors import SubEpiPredictError, subepidemicWarning
 from .model import subepidemicIncidence
-from .utils import get_rng, mat2str
+from .utils import Struct, get_rng, mat2str
 
 
 def _show(v):
@@ -183,3 +183,44 @@ def getMeanVarianceRatio(data1, binsize1, flag1):
             ratios.append([np.divide(var1, mean1), mean1, var1])
             timebins1.append(i + (binsize1 + 1) / 2 if flag1 == 1 else i + 1)
     return np.array(ratios, dtype=float).reshape(-1, 3), np.array(timebins1, dtype=float)
+
+
+def _bootstrap_dispersion(y, fitted, num_model_params, method):
+    """Dispersion for least squares with dist1=2 on one raw incidence series.
+
+    The first count fixes the initial state. For Pearson dispersion use
+    GrowthPredict's mean cutoff and residual degrees of freedom. The caller
+    supplies the ranked curve's parameter count, excluding Gaussian variance.
+    """
+    y = np.asarray(y, dtype=float).ravel()
+    mu = np.asarray(fitted, dtype=float).ravel()
+    if y.size != mu.size:
+        raise SubEpiPredictError("SubEpiPredict:Dispersion", "Observations and fitted means must agree in length.")
+    if method == "pearson":
+        min_mean = 0.5
+        excluded_fixed = int(y.size > 0)
+        y, mu = y[1:], mu[1:]
+        small = mu < min_mean
+        excluded_small = int(np.count_nonzero(small))
+        use = np.isfinite(y) & np.isfinite(mu) & ~small
+        n_used = int(np.count_nonzero(use))
+        dof = n_used - num_model_params
+        with np.errstate(over="ignore", invalid="ignore"):
+            phi = float(np.sum((y[use] - mu[use]) ** 2 / mu[use]) / dof) if dof > 0 else math.nan
+    elif method == "legacy":
+        # Keep the historical window endpoints and positive-ratio filter.
+        ratios, _ = getMeanVarianceRatio(y, 7, 2)
+        values = ratios[ratios[:, 0] > 0, 0]
+        n_used = values.size
+        phi = float(np.mean(values)) if n_used else math.nan
+        dof = min_mean = excluded_small = math.nan
+        excluded_fixed = 0
+    else:
+        raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting dispersionMethod must be 'pearson' or 'legacy'.")
+
+    fallback = not math.isfinite(phi) or phi <= 1
+    return Struct(
+        method=method, phi=phi, factor1=1.0 if fallback else phi, poissonFallback=fallback,
+        nUsed=n_used, dof=dof, minMean=min_mean, excludedFixed=excluded_fixed,
+        excludedSmallMean=excluded_small, numModelParams=num_model_params,
+    )

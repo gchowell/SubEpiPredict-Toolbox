@@ -4,6 +4,12 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m11 — unreleased (fit revision m11)
+
+- Refit saved models. With `method1=0` and `dist1=2`, each rank uses Pearson dispersion around its fitted incidence curve for bootstrap and forecast noise. Set `dispersionMethod` to `legacy` to reproduce the old rolling estimate.
+- Ranked and ensemble MAE, MSE and RMSE use the issued nonnegative predictive median. Trajectory files keep the model median and append `predictive_mean`. Recompute forecasts before comparing point scores.
+- A missing verification outcome makes running 95% coverage unavailable from that lead onward. Later observations can still be scored individually.
+
 ## 2.3.0+m10 — unreleased (fit revision m10)
 
 - Refit saved analyses before forecasting. The seed now selects a different sequence of draws.

@@ -341,21 +341,6 @@ for outbreak1=outbreakList
     end
     
     
-    if (method1==0 & dist1==2)  % estimate <factor1> which is the variance to mean ratio to scale the NB error structure
-        
-        binsize1=7;
-        
-        [ratios,~]=getMeanVarianceRatio(data1,binsize1,2);
-        
-        index1=find(ratios(:,1)>0);
-        
-        factor1=mean(ratios(index1,1));
-        
-        factor1;
-        
-    end
-    
-    
     % <==============================================================================================>
     % <================ Save adjusted incidence data file for further analysis ========================================>
     % <==============================================================================================>

@@ -549,34 +549,8 @@ end
 fprintf('Best model of the screen: %d sub-epidemic(s), onset threshold %g.\n',full(npatches),full(onset_thr));
 
 
-if method1==0
-    
-    if dist1==2  % calculate the overdispersion factor
-        
-        %     [coef,ns]=getMeanVarLinear(data,totinc,6);
-        %
-        %     if coef>0
-        %         factor1=coef;
-        %     else
-        
-        
-        % estimate dispersion in data
-        binsize1=7; %4
-        
-        [ratios,~]=getMeanVarianceRatio(data,binsize1,2);  % **
-        
-        %[ratios,~]=getMeanVarianceRatio(data,binsize1,1);
-        
-        index1=find(ratios(:,1)>0);
-        
-        factor1=mean(ratios(index1,1));
-        
-        factor1;
-        
-    end
-    
-end
-
+% The accepted rank determines the noise factor in the bootstrap wrapper.
+if method1==0 && dist1==2, factor1=[]; end
 
 % <=============================================================================================>
 % <===================================  Save the results  ======================================>

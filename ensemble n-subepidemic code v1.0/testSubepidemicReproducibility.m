@@ -2,7 +2,19 @@ function testSubepidemicReproducibility()
 % Test the production search and random streams without an optimizer.
 saved=rng;
 guard=onCleanup(@() rng(saved)); %#ok<NASGU>
-sig=subepidemicFitSignature(); assert(strcmp(sig.fitRevision,'m10'));
+sig=subepidemicFitSignature(); assert(strcmp(sig.fitRevision,'m11'));
+% The first observation is fixed. Skip any remaining mean below 0.5.
+y=[8;1;4;8;10]; mu=[8;.1;1;4;10];
+[scale,info]=rankedBootstrapDispersion(y,mu,2);
+assert(strcmp(info.method,'pearson') && info.nUsed==3 && info.dof==2);
+assert(scale==6.5 && ~info.poissonFallback && info.excludedSmallMean==1);
+[scale,info]=rankedBootstrapDispersion(y,mu,4);
+assert(scale==1 && info.poissonFallback && isnan(info.phi));
+[scale,info]=rankedBootstrapDispersion(y,y,1);
+assert(scale==1 && info.poissonFallback && info.phi==0);
+[scale,info]=rankedBootstrapDispersion((1:8)',(1:8)',1,'legacy');
+assert(strcmp(info.method,'legacy') && abs(scale-7/6)<1e-12);
+clear y
 % Inserting fixed coordinates, including a zero, must leave both kinds
 % of perturbation and all subsequent random draws unchanged.
 compact=struct('z0',[0 2],'LB',[-1 0],'UB',[1 6],'isLog',false(1,2));

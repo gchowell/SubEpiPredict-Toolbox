@@ -31,7 +31,8 @@ from .utils import rng as _seed_rng
 # m8: seed-aware capacities, r floor for flags 0-2, and exact zero-mean scores
 # m9: apply the calibration smoothing rule to each bootstrap refit
 # m10: free-coordinate starts and indexed streams for fitting and forecasts
-FIT_REVISION = "m10"
+# m11: empirical dispersion estimated from each ranked fit
+FIT_REVISION = "m11"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
@@ -39,6 +40,7 @@ _DEFAULTS = dict(
     legacyBounds=False, rUpperBoundFactor=10,
     rBoundsByKernel=True, rRateBounds=(1e-3, 10),
     countLikelihoodOnRawData=True,
+    dispersionMethod="pearson",
     optimOptions=None,
     fitMaxAttempts=3,
     useParallel=False,
@@ -142,6 +144,9 @@ def subepidemicFitSettings(overrides=None):
     FITTED SERIES (:func:`subepidemicFitSeries`)
       ``countLikelihoodOnRawData``  True: Poisson and negative-binomial fits
           use the raw counts whatever ``smoothfactor1`` is.
+      ``dispersionMethod``  For least squares with ``dist1=2``, "pearson"
+          estimates dispersion from raw residuals for each ranked fit.
+          "legacy" uses the historical seven-observation moving ratios.
 
     OPTIMIZER (:func:`fitSubepidemicModel`)
       ``optimOptions``  dict of overrides with the fmincon names
@@ -199,6 +204,8 @@ def subepidemicFitSettings(overrides=None):
         S.optimOptions = Struct()
 
     # ---- validation -------------------------------------------------------------
+    if not isinstance(S.dispersionMethod, str) or S.dispersionMethod not in ("pearson", "legacy"):
+        raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting dispersionMethod must be 'pearson' or 'legacy'.")
     for name in ("legacyBounds", "logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
                  "continuationStart", "rBoundsByKernel", "adaptiveThreshold", "plotThresholdSensitivity"):  # fmt: skip
         v = S[name]
@@ -314,7 +321,8 @@ def subepidemicFitSettings(overrides=None):
 
 def resolve_fit_settings(fit_settings=None):
     """The settings Struct for a ``fit_settings`` argument (None, dict, function or Struct)."""
-    if isinstance(fit_settings, Struct) and set(_DEFAULTS).issubset(fit_settings.keys()):
+    if (isinstance(fit_settings, Struct) and set(_DEFAULTS).issubset(fit_settings.keys())
+            and isinstance(fit_settings.dispersionMethod, str) and fit_settings.dispersionMethod in ("pearson", "legacy")):
         return fit_settings
     return subepidemicFitSettings(fit_settings)
 

@@ -45,6 +45,11 @@ function S = subepidemicFitSettings()
 %         false: they are fitted to the moving average, as before (the screen
 %         warns). Least squares and absolute deviations are not affected.
 %
+%   BOOTSTRAP NOISE (method1=0, dist1=2)
+%     dispersionMethod  'pearson' estimates dispersion from the raw counts
+%         around each accepted fit. 'legacy' uses seven-point variance to
+%         mean ratios. Undefined estimates and values <= 1 use Poisson.
+%
 %   OPTIMIZER (fitSubepidemicModel.m)
 %     optimOptions      struct of fmincon option name/value pairs applied on
 %                       top of the defaults (sqp, StepTolerance 1e-10,
@@ -131,7 +136,7 @@ S = struct( ...
     'rLB',[],'rUB',[],'pLB',[],'pUB',[],'aLB',[],'aUB',[],'KLB',[],'KUB',[], ...
     'legacyBounds',false,'rUpperBoundFactor',10, ...
     'rBoundsByKernel',true,'rRateBounds',[1e-3 10], ...
-    'countLikelihoodOnRawData',true, ...
+    'countLikelihoodOnRawData',true,'dispersionMethod','pearson', ...
     'optimOptions',struct(), ...
     'fitMaxAttempts',3, ...
     'useParallel',false, ...
@@ -167,6 +172,12 @@ if exist('options_fit_settings','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
+v = S.dispersionMethod;
+if isstring(v) && isscalar(v), v = char(v); end
+if ~(ischar(v) && isrow(v) && any(strcmp(v,{'pearson','legacy'})))
+    error('SubEpiPredict:FitSettings','Setting dispersionMethod must be ''pearson'' or ''legacy''.');
+end
+S.dispersionMethod = v;
 flags = {'legacyBounds','logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold','plotThresholdSensitivity'};
 for k = 1:numel(flags)
     v = S.(flags{k});

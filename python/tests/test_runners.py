@@ -74,7 +74,7 @@ def test_fit_returns_and_saves_the_ranked_models(fitted):
         assert np.allclose(saved.P0.ravel(), ranked.P0) and float(saved.AICc_best[0, 0]) == r.RMSES[k - 1, 2]
         assert int(saved.timelags[0, 0]) == 24 and int(saved.M[0, 0]) == 6 and saved.caddate1 == DATE
         assert np.allclose(saved.bootstrapDiagnostics.searchLB.ravel(), ranked.bootstrapDiagnostics.searchLB)
-        assert saved.fitSignature.fitRevision == "m10"
+        assert saved.fitSignature.fitRevision == "m11"
     assert not files(out, "*.csv")  # the fit writes MAT files only
 
 
@@ -219,8 +219,10 @@ def test_forecast_scores_ranked_models_ensembles_and_baseline(fitted):
             headers, trajectory = readtable(glob.glob(os.path.join(out, traj_prefix + "-*horizon-5-*.csv"))[0])
             forecast = trajectory[-len(group):]
             point = forecast[:, headers.index("point_forecast")]
-            np.testing.assert_array_equal(point, forecast[:, headers.index("model_median")])
-            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 1)
+            np.testing.assert_array_equal(point, forecast[:, headers.index("predictive_median")])
+            assert np.all(forecast[:, headers.index("point_score_uses_model_median")] == 0)
+            assert np.all(forecast[:, headers.index("predictive_mean")] >= 0)
+            assert np.all(np.isfinite(forecast[:, headers.index("model_median")]))
             error = forecast[:, headers.index("data")]-point
             np.testing.assert_allclose(group[:, 2], np.cumsum(abs(error))/group[:, 1])
             np.testing.assert_allclose(group[:, 3], np.cumsum(error**2)/group[:, 1])
@@ -235,12 +237,12 @@ def test_forecast_scores_ranked_models_ensembles_and_baseline(fitted):
             np.testing.assert_allclose(np.cumsum(group[:, single]) / group[:, 1], group[:, running])
     names_, table = readtable(os.path.join(out, "ranked(1)" + head + tail))
     assert names_ == ["year", "month", "day", "data", "median", "LB", "UB",
-                      "predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"] and table.shape == (35, 11)
+                      "predictive_median", "model_median", "point_forecast", "point_score_uses_model_median", "predictive_mean"] and table.shape == (35, 12)
     assert table[0, :3].tolist() == [2020, 3, 22] and table[-1, :3].tolist() == [2020, 4, 25]
     assert np.allclose(table[:30, 3], data1[:, 1]) and np.allclose(table[30:, 3], later)
     assert np.all(table[:, 5] <= table[:, 6]) and np.all(table[:, 5] >= 0)  # limits below zero are set to 0
     names_, table = readtable(os.path.join(out, "Ensemble(3)" + head + "-weighttype--1" + tail))
-    assert table.shape == (35, 11) and np.allclose(table[30:, 3], later)
+    assert table.shape == (35, 12) and np.allclose(table[30:, 3], later)
     names_, q = readtable(os.path.join(out, "quantile-ranked(2)" + head + tail))
     assert names_[0] == "Q_0.010" and names_[-1] == "Q_0.990" and q.shape == (35, 23) and np.all(np.diff(q, axis=1) >= 0)
     assert readtable(os.path.join(out, "quantileTimes-Ensemble(2)" + head + "-weighttype--1" + tail))[1].shape == (35, 23)
@@ -299,7 +301,7 @@ def test_forecast_without_scores_and_with_kept_curves(fitted):
     # The issued filename includes the horizon even before observations arrive.
     path = os.path.join(out, "ranked(1)-onsetfixed-0-flag1-3-method-0-dist-0-horizon-7-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv")
     names_, table = readtable(path)
-    assert table.shape == (37, 11) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
+    assert table.shape == (37, 12) and np.all(np.isnan(table[30:, 3])) and np.all(np.isfinite(table[:, 4:]))
     # The calibration scores of the ensembles need no later observations (they were NaN in a run without scores).
     names_, calibration = readtable(os.path.join(
         out, "performance-calibration-Ensemble-onsetfixed-0-flag1-3-method-0-dist-0-horizon-7-weight_type--1-daily-coronavirus-deaths-USA-area-52-04-20-2020.csv"))  # fmt: skip
@@ -386,7 +388,7 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     )
     assert ranked.shape == (1, 7) and byHorizon.shape == (6, 7)
     names_, table = readtable(files(out, "ranked(1)-*-horizon-3-weekly-monkeypox-cases-USA-area-1-11-16-2022.csv")[0])
-    assert table.shape == (13, 11)
+    assert table.shape == (13, 12)
     dn = [sp.datenum(int(y), int(m), int(d)) for y, m, d in table[:, :3]]
     assert set(np.diff(dn).tolist()) == {7}
     plt.close("all")
@@ -400,7 +402,7 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     assert ranked.shape == (0, 7)
     names_, table = readtable(files(out, "ranked(1)-*-horizon-3-yearly-copd-deaths-CHATHAM-area-1-12-31-2020.csv")[0])
     assert names_ == ["year", "data", "median", "LB", "UB", "predictive_median", "model_median",
-                      "point_forecast", "point_score_uses_model_median"] and table.shape == (24, 9)
+                      "point_forecast", "point_score_uses_model_median", "predictive_mean"] and table.shape == (24, 10)
     assert table[:, 0].tolist() == list(range(2000, 2024)) and np.all(np.isnan(table[21:, 1]))
 
 
@@ -620,3 +622,19 @@ def test_other_settings_run_from_fit_to_reproduction_number(name, tmp_path):
     assert np.all(np.isfinite(byHorizon))
     param_Rt = sp.plotReproductionNumber(AREA, DATE, options_Rt=sp.options_Rt().replace(mean_GI1=5.0, var_GI1=4.0), **kw)
     assert param_Rt.shape == (r.topmodelsx, 5) and np.all(np.isfinite(param_Rt)) and np.all(param_Rt[:, 1] > 0)
+
+
+def test_predictive_mean_and_missing_outcome():
+    from subepipredict.forecast import _predictive_mean, _scores_at_lead
+    from subepipredict.scores import computeforecastperformance, computeQuantiles
+
+    draws = np.array([[-5., 3.], [-2., 6.], [1., 2.], [1., 3.]])
+    np.testing.assert_allclose(_predictive_mean(draws), [1.5, 3, 1.5, 2])
+    np.testing.assert_allclose(_predictive_mean(draws, np.array([3, 1])), [.75, 1.5, 1.25, 1.5])
+    actual = np.column_stack([np.arange(4), [0., 2., np.nan, 2.]])
+    point = np.maximum(np.median(draws, axis=1), 0)
+    scores = computeforecastperformance(actual[:1], actual, point, draws, 3)
+    np.testing.assert_allclose(scores[8][:, 1], [100., np.nan, np.nan])
+    _, quantiles, _ = computeQuantiles(actual[:1], draws, 3)
+    direct = _scores_at_lead(quantiles, actual[1:, 1], point[1:])
+    np.testing.assert_allclose(direct[:, 2], [100., np.nan, 100.])

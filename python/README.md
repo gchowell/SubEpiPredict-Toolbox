@@ -1,8 +1,10 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m10** (fit revision `m10`, unreleased). Refit saved analyses before forecasting. With a fixed seed, the search, bootstrap observations, refit starts and forecast noise have separate streams. Perturbations use only free parameters. Bootstrap refits apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+**Version 2.3.0+m11** (fit revision `m11`, unreleased). Refit saved analyses before forecasting. With a fixed seed, the search, bootstrap observations, refit starts and forecast noise have separate streams. Perturbations use only free parameters. Bootstrap refits apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
 
-From the repository root, run `python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox` to compare the public runners with SpatialWavePredict SW-19. The optional `--bootstraps 200 --case 0,2` checks the empirical negative-binomial bootstrap at a larger sample size.
+With `method1=0` and `dist1=2`, the default fit estimates Pearson dispersion separately for each rank. To reproduce the rolling estimate, pass `fit_settings={"dispersionMethod": "legacy"}` to the fit runner. Refit to change dispersion. Ranked and ensemble point scores now use `point_forecast = predictive_median`, the nonnegative issued median. Trajectory files retain `model_median` and append `predictive_mean`.
+
+[Compare the two Python toolboxes on one subepidemic](#one-subepidemic-validation).
 
 [Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
 
@@ -89,7 +91,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m10` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m11` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -191,6 +193,18 @@ The Python tests check each function against an independent calculation (closed-
 
 Since revision `m5`, the toolbox has used rows 2 through *n* for negative-binomial fits and bootstrap refits, counting free parameters when screening and ranking models. The regression tests in `tests/test_conditional_ranking.py` check dispersion against SciPy and compare the fitted AICc of logistic and fixed-*p* generalized logistic models. The corresponding MATLAB/Octave test is `testConditionalRanking.m`.
 
+### One-subepidemic validation
+
+The Python fit and forecast functions in SubEpiPredict `m11` and SpatialWavePredict `SW-20` produced identical results for all nine shared estimation and noise combinations. The check used one generalized logistic component, 56 daily Singapore SARS observations through April 21, 2003, and seed `1307`. With three bootstrap refits per combination, all **27 paired refits** matched. The fitted curves, shared parameters, AICc, bootstrap draws, forecast trajectories, 23 quantiles at each of 14 forecast leads and ranked forecast scores also matched exactly.
+
+Run this command from the **SubEpiPredict repository root** with [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) in a sibling directory. Adjust the path if needed.
+
+```bash
+python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox --bootstraps 3
+```
+
+The script prints `PASS 9 configurations, 27 paired refits, 14 leads, 23 quantiles. All differences zero.` For the empirical negative binomial case alone, use `--case 0,2`. The [MATLAB and Octave results](../README.md#one-subepidemic-validation) compare the two toolboxes separately within each environment.
+
 ### Reference fit and MATLAB comparison
 
 The six Python figures use fit revision `m5` with the bundled U.S. series (column 52), through May 11, 2020. The fit used raw counts, the generalized logistic growth equation, conditional negative-binomial estimation (`method1 = dist1 = 3`), seed 1, 20 starts per standard search and 40 bootstrap refits per rank. The four-day quick start and the 30-day equal-weight figure forecast use the same fits.
@@ -204,7 +218,7 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m10`**
+**Compare current fits under `m11`**
 
 First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
@@ -214,7 +228,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m10`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m10.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m11`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m11.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

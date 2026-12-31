@@ -125,6 +125,7 @@ if forecastingperiod>0
         coverage1=find(dataf>=Lt & dataf<=Ut);
         
         PIf=100*(length(coverage1)./length(dataf));
+        if any(~isfinite(dataf)), PIf=NaN; end
         
         PIFS=[PIFS;[  forecastingperiod1 PIf]];
         

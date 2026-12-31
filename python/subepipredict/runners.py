@@ -10,7 +10,6 @@ from .aicc import get_nparams
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
 from .io import OutputNames, load_area_series, save_mat, to_json
-from .noise import getMeanVarianceRatio
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .scores import subepidemicEvidenceRatios
@@ -90,7 +89,6 @@ def Run_Fit_subepidemicFramework(
     onset_fixed = opts.onset_fixed
     smoothfactor1 = opts.smoothfactor1
     calibrationperiod1 = opts.calibrationperiod1
-    factor1 = None
 
     # <============================================================================>
     # <== Check the settings before anything else: every problem is reported at once ==>
@@ -219,13 +217,6 @@ def Run_Fit_subepidemicFramework(
             areasSkipped.append(outbreak1)
             continue
 
-        if method1 == 0 and dist1 == 2:
-            # estimate <factor1>, the variance to mean ratio to scale the NB error structure
-            binsize1 = 7
-            ratios, _ = getMeanVarianceRatio(data1, binsize1, 2)
-            keep = ratios[:, 0] > 0
-            factor1 = float(np.mean(ratios[keep, 0])) if np.any(keep) else float("nan")
-
         # <==============================================================================================>
         # <================ Adjusted incidence data for further analysis ================================>
         # <==============================================================================================>
@@ -248,8 +239,6 @@ def Run_Fit_subepidemicFramework(
             smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, fit_settings=fitSettings,
             output_dir=output_dir, plot=plot, verbose=verbose,
         )  # fmt: skip
-        if screen.factor1 is not None:
-            factor1 = screen.factor1
 
         # The screen can retain fewer models than topmodelsx (few onset
         # thresholds, candidates too large for the series, rejected fits).
@@ -305,7 +294,7 @@ def Run_Fit_subepidemicFramework(
              bootstrapDiagnostics) = fittingModifiedLogisticFunctionPatchMultiple(
                 RMSESx, PS, data1, DT, t_window, M, flag1, numstartpoints, rank1,
                 method1=method1, dist1=dist1, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
-                factor1=factor1, fit_settings=fitSettings, plot=plot, verbose=verbose,
+                fit_settings=fitSettings, plot=plot, verbose=verbose,
             )  # fmt: skip
 
             cadfilename1 = names.ranked_mat(rank1)

@@ -449,7 +449,8 @@ for rank1=topmodels1
     plot(timevect,curves,'c-')
     hold on
 
-    line1=plot(timevect,median(curves,2),'r-');
+    calibrationPoint=subepidemicPointForecast(curves);
+    line1=plot(timevect,calibrationPoint,'r-');
 
     set(line1,'LineWidth',2)
 
@@ -658,7 +659,7 @@ for rank1=topmodels1
     % <================================ Get performance metrics ===================================>
     % <============================================================================================>
 
-    [RMSEC MSEC MAEC PIC MISC RMSEF MSEF MAEF PIF MISF]=computeforecastperformance(data1,data1,fittedcurves,curves,0);
+    [RMSEC MSEC MAEC PIC MISC RMSEF MSEF MAEF PIF MISF]=computeforecastperformance(data1,data1,calibrationPoint,curves,0);
 
     [WISC,WISFS]=computeWIS(data1,data1,curves,0);
 
@@ -854,7 +855,7 @@ if 0
 
         hold on
 
-        ensLimits=subepidemicWeightedQuantile(curvesforecasts2,[0.025 0.5 0.975],ensWeights2);
+        [ensemblePoint,~,ensLimits]=subepidemicPointForecast(curvesforecasts2,ensWeights2);
 
         LB1=ensLimits(:,1)';
         UB1=ensLimits(:,3)';
@@ -868,7 +869,7 @@ if 0
         h(1).FaceColor = [1 1 1];
         h(2).FaceColor = [0.8 0.8 0.8];
 
-        line1=plot(timevect,ensLimits(:,2),'r-');
+        line1=plot(timevect,ensemblePoint,'r-');
 
         set(line1,'LineWidth',2)
 
@@ -939,7 +940,7 @@ if 0
 
         if getperformance
 
-            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1, RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,data1,curvesforecasts1,curvesforecasts2,forecastingperiod,ensWeights1,ensWeights2);
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1, RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1]=computeforecastperformance(data1,data1,ensemblePoint,curvesforecasts2,forecastingperiod,[],ensWeights2);
 
             [WISC,WISFS]=computeWIS(data1,data1,curvesforecasts2,forecastingperiod,ensWeights2)
 

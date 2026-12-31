@@ -332,30 +332,17 @@ for run_id=-1
         [npatches onset_thr];
         
         
-        if (method1==0 & dist1==2)  % calculate the overdispersion factor
-            
-            %     [coef,ns]=getMeanVarLinear(data,totinc,6);
-            %
-            %     if coef>0
-            %         factor1=coef;
-            %     else
-            
-            
-            % estimate dispersion in data
-            binsize1=4;
-            
-            %[ratios,~]=getMeanVarianceRatio(smooth(data,smoothfactor1),binsize1,2);
-            [ratios,~]=getMeanVarianceRatio(data,binsize1,2);
-            
-            index1=find(ratios(:,1)>0);
-            
-            factor1=mean(ratios(index1,1));
-            
-            factor1;
-            
+        if method1==0 && dist1==2
+            % Reproduce the ranked bootstrap using the screen's saved bounds.
+            if exist('fitSettings','var') && isfield(fitSettings,'dispersionMethod')
+                [lo,hi]=subepidemicSearchSpace(npatches,data,flag1,method1,fitSettings,onset_fixed);
+                k=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed,hi>lo);
+                factor1=rankedBootstrapDispersion(data,bestfit,k,fitSettings.dispersionMethod);
+            else
+                factor1=rankedBootstrapDispersion(data,bestfit,1,'legacy');
+            end
         end
-        
-        
+
         'ABC estimates:'
         '[npatches onset_thr q]'
         

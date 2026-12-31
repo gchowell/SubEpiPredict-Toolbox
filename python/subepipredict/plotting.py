@@ -282,6 +282,7 @@ def plotFit_subepidemicFramework(
         # <================================ Plot model fit ========================================>
         # <========================================================================================>
         LB1 = quantile(curves, 0.025, axis=1)
+        calibration_point = _clip0(quantile(curves, 0.5, axis=1))
         LB1 = _clip0(LB1)
         UB1 = quantile(curves, 0.975, axis=1)
         UB1 = _clip0(UB1)
@@ -304,7 +305,7 @@ def plotFit_subepidemicFramework(
         if plot:
             ax = figFit.add_subplot(nModels, 3, 3 * cc + 1)
             plot_curves(ax, timevect, curves, "c")
-            ax.plot(timevect, np.median(curves, axis=1), "r-", linewidth=2)
+            ax.plot(timevect, calibration_point, "r-", linewidth=2)
             ax.plot(timevect, LB1, "r--", linewidth=2)
             ax.plot(timevect, UB1, "r--", linewidth=2)
             ax.plot(timevect, data1[:, 1], "ko", markerfacecolor="none", markeredgewidth=1.5)
@@ -350,7 +351,7 @@ def plotFit_subepidemicFramework(
         writetable(names.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod), seq_doublingtimes,
                    DOUBLING_NAMES)  # fmt: skip
 
-        r = computeforecastperformance(data1, data1, fittedcurves, curves, 0)
+        r = computeforecastperformance(data1, data1, calibration_point, curves, 0)
         WISC, _, _, _ = computeWIS(data1, data1, curves, 0)
 
         MAES.append(r[2])
@@ -747,7 +748,7 @@ def plotReproductionNumber(
             date_ticks(ax, datevecfirst1, timelags, DT, len(timevect2))
 
             ax = fig11.add_subplot(1, nModels, cc1)
-            _interval_panel(ax, timevect2, LB1, UB1, np.median(curvesforecasts2, axis=1), data1, timevect[-1], fs)
+            _interval_panel(ax, timevect2, LB1, UB1, _clip0(quantile(curvesforecasts2, 0.5, axis=1)), data1, timevect[-1], fs)
             date_ticks(ax, datevecfirst1, timelags, DT, len(timevect2))
             ax.set_ylabel("%s %s" % (caddisease, datatype), fontsize=fs)
             ax.set_title("%s Ranked Model" % num2ordinal(rank1), fontsize=fs, fontweight="bold")

@@ -169,6 +169,16 @@ if method1==0 && dist1==0 % normal distribution of the error structure
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 01 June 2022
     factor1=sqrt(var1);
 
+elseif method1==0 && dist1==2
+
+    % Use raw counts even when the least-squares objective used smoothing.
+    [factor1,dispersionInfo]=rankedBootstrapDispersion(data,bestfit,numparams,fitSettings.dispersionMethod);
+
+    if ~isfinite(dispersionInfo.phi)
+        warning('SubEpiPredict:Dispersion','Rank %d has no finite %s dispersion estimate. Using Poisson noise.', ...
+            rank1,dispersionInfo.method);
+    end
+
 elseif method1==6 && dist1==6
 
     var1=sum((bestfit-data).^2)./(length(bestfit)-numparams); % last revised: 04 Oct 2024
@@ -310,6 +320,9 @@ for k=1:numel(boundLines)
 end
 fprintf('Refits in which the polish ran: %d\n\n', sum(bootstrapDiagnostics.polishRun));
 
+if method1==0 && dist1==2
+    bootstrapDiagnostics.dispersion=dispersionInfo;
+end
 bootstrapDiagnostics.rankedAtBound=rankedAtBound;
 bootstrapDiagnostics.boundReport=boundReport;
 
