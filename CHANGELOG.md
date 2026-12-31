@@ -4,6 +4,13 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m10 — unreleased (fit revision m10)
+
+- Refit saved analyses before forecasting. The seed now selects a different sequence of draws.
+- With a fixed seed, the initial search, simulated bootstrap observations, refit starts and forecast noise have independent random streams. Draws for each rank and replicate can be reproduced regardless of task order. Changing the number of refit starts preserves each synthetic dataset for a given fitted distribution.
+- Random perturbations use free parameters only. Each bootstrap refit starts from the fitted vector, one perturbed copy and `bootstrapStarts` Latin-hypercube points. Duplicate rows are removed.
+- Compare the two public Python runners with `python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox` from the repository root. Run `testSubepidemicReproducibility` from the MATLAB code folder.
+
 ## 2.3.0+m9 — unreleased (fit revision m9)
 
 - Bootstrap refits in MATLAB and Python now apply the calibration smoothing rule once to each synthetic series. The stored observations, initial condition and forecast draws stay on their original scale.

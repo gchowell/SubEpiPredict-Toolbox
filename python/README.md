@@ -1,6 +1,8 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m9** (fit revision `m9`, unreleased). Refit saved analyses before forecasting. Bootstrap refits now apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+**Version 2.3.0+m10** (fit revision `m10`, unreleased). Refit saved analyses before forecasting. With a fixed seed, the search, bootstrap observations, refit starts and forecast noise have separate streams. Perturbations use only free parameters. Bootstrap refits apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+
+From the repository root, run `python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox` to compare the public runners with SpatialWavePredict SW-19. The optional `--bootstraps 200 --case 0,2` checks the empirical negative-binomial bootstrap at a larger sample size.
 
 [Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
 
@@ -87,7 +89,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m9` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m10` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -169,7 +171,7 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 
 ## Differences from MATLAB
 
-- **Random numbers.** The seeded stream is a Mersenne Twister as in MATLAB, but NumPy turns it into start points, normal, Poisson and negative binomial variates differently. A seeded Python run repeats itself, not the MATLAB run with the same seed: bootstrap intervals and forecast scores differ between the languages as they do between two seeds.
+- **Random numbers.** Python uses NumPy MT19937 streams derived from the seed, stage, model rank and replicate. MATLAB uses Twister for the initial search and separate MRG32k3a substreams for the bootstrap, refit starts and forecast noise. Repeat a run in the same language and environment to reproduce its draws. Use `rngSeed=None` in Python or `U.rngSeed=[]` in MATLAB to manage the random state yourself.
 - **Optimizer.** MATLAB runs `fmincon` (`sqp`) from each start point; the port runs SciPy's SLSQP, in the same unit coordinates, on the same scaled objective, with the same finite-difference step and from start points drawn the same way. The likelihood surface of a two-sub-epidemic model has several local minima, and the two programs can end in different ones from the same start. The [comparison procedure](#reference-fit-and-matlab-comparison) reports differences in rankings and parameter estimates.
 - **ODE solver.** MATLAB integrates all sub-epidemics with `ode15s` and stops at each threshold crossing. The sub-epidemics are coupled only through the time of that crossing, so the port integrates them one at a time with LSODA (`scipy.integrate.odeint`) at the same tolerances (1e-8 relative, 1e-10 absolute) and locates the crossing to that tolerance. Trajectories agree with an event-driven solve of the coupled system to about 1e-7 relative.
 - **Negative zeros.** Interval limits below zero are set to 0, as in MATLAB, and written as `0` (never `-0`).
@@ -202,7 +204,7 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m9`**
+**Compare current fits under `m10`**
 
 First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
@@ -212,7 +214,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m9`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m9.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m10`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m10.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

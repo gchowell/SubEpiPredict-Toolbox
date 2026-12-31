@@ -49,7 +49,7 @@ def test_invalid_fit_settings_are_refused(override):
 
 def test_fit_signature_ignores_report_only_settings():
     base = sp.subepidemicFitSignature()
-    assert base.fitRevision == "m9" and "PIIscale" not in base.settings and "rngSeed" in base.settings
+    assert base.fitRevision == "m10" and "PIIscale" not in base.settings and "rngSeed" in base.settings
     same, differences = sp.subepidemicFitSignature(base, compare=True)
     assert same and differences == []
     assert base.settings.legacyBounds is False
@@ -61,7 +61,7 @@ def test_fit_signature_ignores_report_only_settings():
     assert not same and differences == ["KUB", "bootstrapStarts"]
     same, differences = sp.subepidemicFitSignature(None, compare=True)
     assert not same and "no signature" in differences[0]
-    old = sp.Struct(fitRevision="m8", settings=base.settings)
+    old = sp.Struct(fitRevision="m9", settings=base.settings)
     same, differences = sp.subepidemicFitSignature(old, compare=True)
     assert not same and differences[0].startswith("fit revision")
 

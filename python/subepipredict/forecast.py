@@ -44,7 +44,7 @@ from .scores import (
 )
 from .settings import resolve_fit_settings, subepidemicSeed
 from .search import unique_rows_stable as unique_rows
-from .utils import cadtemporal_of, datenum, datevec, num2ordinal, num2str, quantile
+from .utils import _stage_rng, cadtemporal_of, datenum, datevec, num2ordinal, num2str, quantile
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
 MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median"]
@@ -702,7 +702,8 @@ def plotForecast_subepidemicFramework(
                 components[j].append(patchIncidence[:, j])
 
             cols1.append(totinc)
-            forecasts2 = AddPoissonError(np.cumsum(totinc), 20, dist1, factor1, d_hat)
+            forecast_rng = _stage_rng(fitSettings.rngSeed, "forecast", rankx, realization)
+            forecasts2 = AddPoissonError(np.cumsum(totinc), 20, dist1, factor1, d_hat, forecast_rng)
             cols2.append(forecasts2)
 
         nForecastCurves = len(cols1)

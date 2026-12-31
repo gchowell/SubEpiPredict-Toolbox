@@ -26,7 +26,9 @@ settings = subepidemicFitSettings();
 info = struct('seed',[],'state',[]);
 info.seed = settings.rngSeed;
 if ~isempty(info.seed)
-    rng(info.seed);
+    % The initial search uses the master Twister stream. Each subsequent
+    % random operation uses a keyed stream in subepidemicRandomDraw.
+    rng(double(info.seed),'twister');
     fprintf('%s: random seed %d (setting rngSeed).\n',label,info.seed);
 end
 info.state = rng;

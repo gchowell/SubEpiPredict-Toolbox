@@ -54,9 +54,9 @@ _GLOBAL_RNG = np.random.Generator(np.random.MT19937())
 def rng(seed=None):
     """Seed the toolbox's random-number stream, like MATLAB's ``rng(seed)``.
 
-    Every function that draws random numbers (start points of the search,
-    bootstrap data, forecast noise) uses this stream unless it is given its
-    own ``numpy.random.Generator`` through its ``rng`` argument.
+    This is the default for standalone random draws and for unseeded runs.
+    Seeded fits and forecasts use indexed streams derived from ``rngSeed``.
+    An explicit ``rng`` passed to a low-level fitter takes precedence.
 
     The stream is a Mersenne Twister, as in MATLAB, but NumPy and MATLAB turn
     its output into normal, Poisson and negative binomial variates with
@@ -75,6 +75,20 @@ def get_rng(rng_=None):
     if isinstance(rng_, np.random.Generator):
         return rng_
     return np.random.Generator(np.random.MT19937(rng_))
+
+
+# Keep these stage identifiers identical in both toolboxes. Index streams
+# directly so retries, skipped refits and parallel scheduling cannot shift
+# the random draws of another stage or replicate.
+_STAGES = {"search": 1, "data": 2, "refit": 3, "forecast": 4}
+
+
+def _stage_rng(master_seed, stage, rank=0, replicate=0):
+    """Stream for one stage, one-based rank and zero-based replicate."""
+    if master_seed is None:
+        return get_rng()
+    key = (_STAGES[stage], int(rank), int(replicate))
+    return get_rng(np.random.SeedSequence(int(master_seed), spawn_key=key))
 
 
 # <============================================================================>

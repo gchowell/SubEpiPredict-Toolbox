@@ -32,8 +32,16 @@ Phatss = double(full(Phatss));
 [M, d] = size(Phatss);
 mcseLB = nan(1, d); mcseUB = nan(1, d); mcsePII = nan(1, d);
 if M < 2 || B2 < 2, return, end
-rs  = RandStream('mt19937ar', 'Seed', 20261030);           % local stream: the global RNG is untouched
-idx = randi(rs, M, M, B2);                                 % one resample per column
+if exist('OCTAVE_VERSION','builtin')
+    % Octave has no RandStream. Temporarily isolate its uniform generator.
+    previous = rand('state');
+    cleanup = onCleanup(@() rand('state',previous)); %#ok<NASGU>
+    rand('state',20261030);
+    idx = randi(M,M,B2);
+else
+    rs = RandStream('mt19937ar','Seed',20261030);
+    idx = randi(rs,M,M,B2);
+end
 for k = 1:d
     x = Phatss(:, k);
     if all(isnan(x)) || max(x) - min(x) == 0, continue, end   % fixed / degenerate

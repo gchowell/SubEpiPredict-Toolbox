@@ -30,7 +30,8 @@ from .utils import rng as _seed_rng
 # m7: allow ten refinement rounds by default
 # m8: seed-aware capacities, r floor for flags 0-2, and exact zero-mean scores
 # m9: apply the calibration smoothing rule to each bootstrap refit
-FIT_REVISION = "m9"
+# m10: free-coordinate starts and indexed streams for fitting and forecasts
+FIT_REVISION = "m10"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,

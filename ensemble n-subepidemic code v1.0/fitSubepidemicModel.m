@@ -159,6 +159,16 @@ if nFree==0
         fitInfo.message = detail.message;
     end
 else
+    nJitter = min(3,max(1,numstartpoints));
+    % Draw bootstrap starts before creating a parallel pool. Each pass
+    % uses the ranked fit, one perturbation and numstartpoints LHS rows.
+    if isfield(context,'isBootstrap') && context.isBootstrap
+        nJitter = 1;
+        if isempty(starts)
+            starts = subepidemicStartPoints(map,numstartpoints,nJitter,z0);
+        end
+    end
+
     % ---- optimizer settings (fit_model.m defaults, then the user's overrides) --
     options = optimoptions('fmincon','Algorithm','sqp', ...
         'StepTolerance',1e-10,'FunctionTolerance',1e-10, ...
@@ -198,7 +208,6 @@ else
         ms = MultiStart('Display','off','UseParallel',false);
     end
 
-    nJitter = min(3,max(1,numstartpoints));
     for attempt = 1:settings.fitMaxAttempts
         if attempt==1 && ~isempty(starts)
             startSet = double(full(starts));

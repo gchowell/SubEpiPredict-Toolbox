@@ -44,7 +44,7 @@ from .search import (
 )
 from .sensitivity import write_threshold_sensitivity
 from .settings import resolve_fit_settings, subepidemicFitSeries
-from .utils import Struct, get_rng, mat2str, movmean, num2str
+from .utils import Struct, _stage_rng, get_rng, mat2str, movmean, num2str
 
 _REALMIN = np.finfo(float).tiny
 _PENALTY = 1e100  # objective of an invalid parameter vector, log-likelihood units
@@ -510,7 +510,9 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
                 )  # fmt: skip
                 pool = None
 
-        nJitter = min(3, max(1, numstartpoints))
+        # Preserve the retry policy while using one perturbed copy on
+        # every bootstrap pass, also when bootstrapStarts exceeds one.
+        nJitter = 1 if context.get("bootstrapRefit", False) else min(3, max(1, numstartpoints))
         for attempt in range(1, int(settings.fitMaxAttempts) + 1):
             if attempt == 1 and starts is not None and np.size(starts) > 0:
                 startSet = np.asarray(starts, dtype=float)
@@ -759,7 +761,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         ``data``, ``ydata``, ``bestfit``, ``factor1``, ``dist1`` ...).
     """
     fitSettings = resolve_fit_settings(fit_settings)
-    rng = get_rng(rng)
+    rng = _stage_rng(fitSettings.rngSeed, "search") if rng is None else get_rng(rng)
     flag1 = flagX
     npatches_fixed = int(npatches_fixed)
     factor1 = None
@@ -1167,6 +1169,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
         ``identifiability``, ``notIdentified``.
     """
     fitSettings = resolve_fit_settings(fit_settings)
+    # Standalone callers may explicitly supply their own stream. In that
+    # case draw all datasets before generating any optimizer starts.
+    master = fitSettings.rngSeed if rng is None else None
     rng = get_rng(rng)
     flag1 = flagX
     M = int(M)
@@ -1300,22 +1305,28 @@ def fittingModifiedLogisticFunctionPatchMultiple(
         polishRun=np.zeros(M, dtype=bool), polishImproved=np.zeros(M, dtype=bool), nAtBound=np.full(M, np.nan),
         fval=np.full(M, np.nan),
     )  # fmt: skip
-    bootContext = Struct(context)
+    bootContext = Struct(context, bootstrapRefit=True)
 
     # Bootstrap counts for user-facing diagnostics only.
     acceptedBootstrap = 0
 
     for real in range(M):
-        yirData = AddPoissonError(yi, 1, dist1, factor1, d_hat, rng)[:, 0]
+        data_rng = _stage_rng(master, "data", rank1, real) if master is not None else rng
+        curves[:, real] = AddPoissonError(yi, 1, dist1, factor1, d_hat, data_rng)[:, 0]
+
+    # One copy of the fitted vector, one jittered copy and bootstrapStarts
+    # Latin-hypercube rows, independently of the number of search starts.
+    for real in range(M):
+        refit_rng = _stage_rng(master, "refit", rank1, real) if master is not None else rng
         # Keep the raw draw and original I0. Only the refit target receives
         # the same smoothing as the observed series.
-        curves[:, real] = yirData
+        yirData = curves[:, real]
         bootContext.ydata = yirData
         if fitSeriesInfo.smoothingSpan > 1:
             bootContext.ydata = subepidemicFitSeries(yirData, fitSeriesInfo.smoothingSpan, method1, fitSettings)[0]
 
         Pboot, fvalBoot, bootInfo = fitSubepidemicModel(
-            bootContext, P, LB, UB, isLog, None, fitSettings.bootstrapStarts, fitSettings, rng
+            bootContext, P, LB, UB, isLog, None, fitSettings.bootstrapStarts, fitSettings, refit_rng
         )
         if bootInfo.success:
             nActiveBoot = bootInfo.nActive

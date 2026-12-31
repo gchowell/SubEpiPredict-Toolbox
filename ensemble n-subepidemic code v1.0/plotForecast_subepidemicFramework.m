@@ -150,7 +150,8 @@ topmodels1=subepidemicAvailableTopModels(topmodels1,npatches_fixed,onset_fixed,s
     flag1_INP,method1,dist1,calibrationperiod1);
 
 % Random seed, if the setting rngSeed is given (subepidemicSeed.m).
-rngInfo=subepidemicSeed('plotForecast_subepidemicFramework');
+% The fit file loaded later contains its own rngInfo.
+forecastRngInfo=subepidemicSeed('plotForecast_subepidemicFramework');
 
 % Panel grid for the ranked models. subepidemicPanelGrid.m gives the grid
 % used before whenever that grid has enough panels; for 16, 24, 32, ... top
@@ -396,7 +397,8 @@ for run_id=-1
 
             curvesforecasts1=[curvesforecasts1 totinc];
 
-            forecasts2=AddPoissonError(cumsum(totinc),20,dist1,factor1,d_hat);
+            forecasts2=subepidemicRandomDraw(forecastRngInfo.seed,'forecast',rankx,realization, ...
+                @AddPoissonError,cumsum(totinc),20,dist1,factor1,d_hat);
 
             curvesforecasts2=[curvesforecasts2 forecasts2];
 

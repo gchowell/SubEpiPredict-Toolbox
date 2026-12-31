@@ -240,13 +240,15 @@ bootstrapDiagnostics=struct('success',false(M,1),'usedFallback',false(M,1), ...
     'nAtBound',NaN(M,1),'fval',NaN(M,1));
 
 bootContext=context;
+bootContext.isBootstrap=true;
 
 % Bootstrap counts for user-facing diagnostics only.
 acceptedBootstrap = 0;
 
 for real=1:M
      
-    yirData=AddPoissonError(yi,1,dist1,factor1,d_hat);
+    yirData=subepidemicRandomDraw(fitSettings.rngSeed,'bootstrap',rank1,real, ...
+        @AddPoissonError,yi,1,dist1,factor1,d_hat);
     
     % Save the raw draw and keep I0 fixed. Repeat only the smoothing
     % actually used for the original fit, once per synthetic dataset.
@@ -257,8 +259,9 @@ for real=1:M
     end
     bootContext.ydata=ydata;
 
-    [Pboot,fvalBoot,bootInfo]=fitSubepidemicModel(bootContext,P,LB,UB,isLog,[], ...
-        fitSettings.bootstrapStarts,fitSettings);
+    % All attempts for this replicate share only its refit stream.
+    [Pboot,fvalBoot,bootInfo]=subepidemicRandomDraw(fitSettings.rngSeed,'refit',rank1,real, ...
+        @fitSubepidemicModel,bootContext,P,LB,UB,isLog,[],fitSettings.bootstrapStarts,fitSettings);
 
     if bootInfo.success
         nActiveBoot=bootInfo.nActive;

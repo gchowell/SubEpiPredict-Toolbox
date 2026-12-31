@@ -29,7 +29,8 @@ y=[4;11;3;17;5;13;4;12;15;9;6;11];
 calibrationperiod1=numel(y);
 data=[(0:numel(y)-1)' y];
 rows=1:numel(y);
-U=struct('rLB',10,'rUB',10,'pLB',0,'pUB',0,'useParallel',false);
+% Leave the caller's stream active to compare the direct draw under rng(17).
+U=struct('rngSeed',[],'rLB',10,'rUB',10,'pLB',0,'pUB',0,'useParallel',false);
 % Columns are method, configured span, raw-count setting, effective span.
 cases=[0 7 1 7; 6 7 1 7; 0 1 1 1; 6 1 1 1];
 if exist('poissrnd','file')

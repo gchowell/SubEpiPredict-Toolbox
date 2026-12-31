@@ -45,19 +45,22 @@ elseif nLHS>0
     S1 = repmat(map.z0,nLHS,1);
 end
 
-% jittered copies of the seed
-S2 = zeros(nJitter,map.nz);
-if nJitter>0
-    span = map.UB-map.LB;
-    jitter = 10.^(0.1*randn(nJitter,map.nz));
-    S2 = repmat(seed,nJitter,1).*jitter;
-    zeroCols = (seed==0);
-    if any(zeroCols)
-        S2(:,zeroCols) = repmat(seed(zeroCols),nJitter,1)+ ...
-            0.01*randn(nJitter,sum(zeroCols)).*repmat(span(zeroCols),nJitter,1);
+% Draw only for free coordinates, in physical parameter order.
+% A fixed column must not advance the stream, even when its seed is zero.
+S2 = repmat(seed,nJitter,1);
+if nJitter>0 && map.nFree>0
+    free = map.free;
+    delta = randn(nJitter,map.nFree);
+    zero = seed(free)==0;
+    nonzero = free(~zero);
+    if ~isempty(nonzero)
+        S2(:,nonzero) = S2(:,nonzero).*10.^(0.1*delta(:,~zero));
+    end
+    if any(zero)
+        cols = free(zero);
+        S2(:,cols) = 0.01*delta(:,zero).*repmat(map.UB(cols)-map.LB(cols),nJitter,1);
     end
     S2 = min(max(S2,repmat(map.LB,nJitter,1)),repmat(map.UB,nJitter,1));
-    S2(:,fixed) = repmat(map.z0(fixed),nJitter,1);
 end
 
 starts = [S1;S2;seed];

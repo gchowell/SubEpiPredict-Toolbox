@@ -392,17 +392,19 @@ def subepidemicStartPoints(map, nLHS, nJitter, seed=None, rng=None):
     elif nLHS > 0:
         S1 = np.tile(map.z0, (nLHS, 1))
 
-    # jittered copies of the seed
-    S2 = np.zeros((nJitter, map.nz))
-    if nJitter > 0:
-        span = map.UB - map.LB
-        jitter = 10.0 ** (0.1 * rng.standard_normal((nJitter, map.nz)))
-        S2 = np.tile(seed, (nJitter, 1)) * jitter
-        zeroCols = seed == 0
-        if np.any(zeroCols):
-            S2[:, zeroCols] = seed[zeroCols] + 0.01 * rng.standard_normal((nJitter, int(zeroCols.sum()))) * span[zeroCols]
-        S2 = np.minimum(np.maximum(S2, map.LB), map.UB)
-        S2[:, fixed] = map.z0[fixed]
+    # Draw once per free coordinate. A zero seed needs additive noise.
+    # Fixed slots consume no variates, even if their value is zero.
+    S2 = np.tile(seed, (nJitter, 1))
+    if nJitter > 0 and map.nFree > 0:
+        free = ~fixed
+        noise = rng.standard_normal((nJitter, map.nFree))
+        values = seed[free]
+        jittered = values * 10.0 ** (0.1 * noise)
+        zero = values == 0
+        if np.any(zero):
+            span = (map.UB - map.LB)[free]
+            jittered[:, zero] = 0.01 * noise[:, zero] * span[zero]
+        S2[:, free] = np.clip(jittered, map.LB[free], map.UB[free])
 
     starts = np.vstack([S1, S2, seed.reshape(1, -1)])
     starts, _ = unique_rows_stable(starts)
