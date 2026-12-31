@@ -20,9 +20,7 @@ AREA = 52
 DATE = "04-20-2020"  # 54 data rows; the last 30 are used
 
 
-# The default lower bound of r is the mean of the first two observations divided
-# by 200. A window that starts in the middle of an epidemic then starts above
-# the growth rate of a logistic curve (p fixed at 1), so the tests set a floor.
+# Keep this fixture’s explicit rate floor across changes to the defaults.
 FS = dict(rLB=0.01)
 
 
@@ -76,7 +74,7 @@ def test_fit_returns_and_saves_the_ranked_models(fitted):
         assert np.allclose(saved.P0.ravel(), ranked.P0) and float(saved.AICc_best[0, 0]) == r.RMSES[k - 1, 2]
         assert int(saved.timelags[0, 0]) == 24 and int(saved.M[0, 0]) == 6 and saved.caddate1 == DATE
         assert np.allclose(saved.bootstrapDiagnostics.searchLB.ravel(), ranked.bootstrapDiagnostics.searchLB)
-        assert saved.fitSignature.fitRevision == "m7"
+        assert saved.fitSignature.fitRevision == "m8"
     assert not files(out, "*.csv")  # the fit writes MAT files only
 
 

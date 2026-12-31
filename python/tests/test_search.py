@@ -11,7 +11,7 @@ DATA = np.array([4.0, 6.0, 9.0, 15.0, 30.0, 50.0, 41.0, 22.0])  # sum 177, max 5
 
 
 def test_legacy_bounds_of_the_generalized_logistic_model():
-    LB, UB, isLog, z0 = sp.subepidemicSearchSpace(2, DATA, 1, 3)
+    LB, UB, isLog, z0 = sp.subepidemicSearchSpace(2, DATA, 1, 3, dict(legacyBounds=True))
     # layout [r1 r2 p1 p2 a1 a2 K1 K2 alpha d]
     assert LB.tolist() == [0.025, 0.025, 0, 0, 1, 1, 20, 20, 1e-8, 0]
     assert UB.tolist() == [500, 500, 1, 1, 1, 1, 1e10, 1e10, 1e5, 0]  # r: max(50*6, 10*50)
@@ -21,8 +21,8 @@ def test_legacy_bounds_of_the_generalized_logistic_model():
 
 @pytest.mark.parametrize(
     "flag1, p, a, K",
-    [(0, (0, 1), (1, 1), (20, 20)), (1, (0, 1), (1, 1), (20, 1e10)), (2, (0, 1), (0, 10), (20, 1e10)),
-     (3, (1, 1), (1, 1), (20, 1e10)), (4, (1, 1), (0, 10), (20, 1e10)), (5, (1, 1), (1, 1), (20, 1e10))],
+    [(0, (0, 1), (1, 1), (20, 20)), (1, (0, 1), (1, 1), (4.000004, 177000.)), (2, (0, 1), (0, 10), (4.000004, 177000.)),
+     (3, (1, 1), (1, 1), (4.000004, 177000.)), (4, (1, 1), (0, 10), (4.000004, 177000.)), (5, (1, 1), (1, 1), (4.000004, 177000.))],
 )
 def test_bounds_of_every_growth_model(flag1, p, a, K):
     LB, UB, _, z0 = sp.subepidemicSearchSpace(1, DATA, flag1, 0)
@@ -73,13 +73,13 @@ def make_map(n=2, method1=3):
 def test_unit_map_round_trip_and_fixed_entries():
     m = make_map()
     assert m.nz == 10 and m.nFree == 7 and m.free.tolist() == [0, 1, 2, 3, 6, 7, 8]
-    z = np.array([3.0, 40.0, 0.2, 0.7, 1, 1, 5e3, 8e7, 12.0, 0])
+    z = np.array([3.0, 40.0, 0.2, 0.7, 1, 1, 5e3, 8e4, 12.0, 0])
     u = sp.subepidemicUnitMap("toU", z, m)
     assert u.shape == (1, 7) and np.all((u >= 0) & (u <= 1))
     assert np.allclose(sp.subepidemicUnitMap("toZ", u[0], m), z, rtol=1e-12)
     # log coordinate: the middle of the unit interval is the geometric mean of the bounds
     mid = sp.subepidemicUnitMap("toZ", np.full(7, 0.5), m)
-    assert mid[6] == pytest.approx(np.sqrt(20 * 1e10)) and mid[2] == pytest.approx(0.5)
+    assert mid[6] == pytest.approx(np.sqrt(4.000004 * 177000.)) and mid[2] == pytest.approx(0.5)
     # corners are the bounds; values outside the box are clipped
     low = sp.subepidemicUnitMap("toZ", np.zeros(7), m)
     high = sp.subepidemicUnitMap("toZ", np.full(7, 2.0), m)
@@ -117,7 +117,7 @@ def test_start_points_cover_the_box_and_end_with_the_seed():
     for j in range(m.nFree):
         assert sorted(np.floor(U[:, j] * 20).astype(int).tolist()) == list(range(20))
     # K is sampled log-uniformly: about half of the points are below the geometric mean
-    assert 5 <= np.sum(starts[:20, 6] < np.sqrt(20 * 1e10)) <= 15
+    assert 5 <= np.sum(starts[:20, 6] < np.sqrt(4.000004 * 177000.)) <= 15
     # same seed, same points
     sp.rng(3)
     assert np.array_equal(sp.subepidemicStartPoints(m, 20, 3), starts)
@@ -206,13 +206,45 @@ def test_rate_bounds_for_p1_kernels():
     assert LB[0] == 1e-3 and UB[0] == max(50 * 2010.0, 10 * 2500.0)
 
 
-def test_p_free_kernels_keep_count_bounds():
+def test_p_free_kernels_use_a_small_rate_floor_and_keep_count_upper_bound():
     from subepipredict.search import subepidemicSearchSpace
 
     y = np.array([1946.0, 2010.0, 2300.0, 2500.0])
     for flag1 in (0, 1, 2):
         LB, UB, _, _ = subepidemicSearchSpace(1, y, flag1, 1)
-        assert LB[0] == np.mean(y[:2]) / 200 and UB[0] == max(50 * 2010.0, 10 * 2500.0)
+        assert LB[0] == 1e-4 and UB[0] == max(50 * 2010.0, 10 * 2500.0)
+        fixed_p = subepidemicSearchSpace(1, y, flag1, 1, dict(pLB=1, pUB=1))
+        assert fixed_p[0][0] == 1e-4
+        legacy = subepidemicSearchSpace(1, y, flag1, 1, dict(legacyBounds=True))
+        assert legacy[0][0] == np.mean(y[:2]) / 200
+
+
+@pytest.mark.parametrize("flag1", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("mode,seeds", [(0, [60, 1, 1]), (1, [20, 20, 20])])
+def test_capacity_uses_each_components_initial_state(flag1, mode, seeds):
+    y = [60., 4., 1.]
+    lb, ub, _, z = sp.subepidemicSearchSpace(3, y, flag1, 0, None, mode)
+    np.testing.assert_allclose(lb[9:12], np.array(seeds) * 1.000001, rtol=1e-14)
+    np.testing.assert_array_equal(ub[9:12], [65000] * 3)
+    assert np.all(z >= lb) and np.all(z <= ub)
+    legacy = sp.subepidemicSearchSpace(3, y, flag1, 0, dict(legacyBounds=True), mode)
+    np.testing.assert_array_equal(legacy[0][9:12], np.maximum(20, lb[9:12]))
+    np.testing.assert_array_equal(legacy[1][9:12], [1e10] * 3)
+
+
+def test_capacity_overrides_and_small_initial_states():
+    bounds = dict(KLB=[0., 5.], KUB=[1., 5.])
+    lb, ub, is_log, z = sp.subepidemicSearchSpace(2, [.5, 1.], 1, 0, bounds, 1)
+    assert lb[6] == .250001 and ub[6] == 1.
+    assert lb[7] == ub[7] == z[7] == 5. and not is_log[7]
+    assert sp.subepidemicSearchSpace(1, [1., 2e6], 3, 0)[1][3] == 1e9
+    for legacy in (True, False):
+        settings = dict(KUB=[100., 1.], legacyBounds=legacy)
+        with pytest.raises(SubEpiPredictError) as exc:
+            sp.subepidemicSearchSpace(2, [30., 1.], 3, 0, settings)
+        assert identifier_of(exc) == "SubEpiPredict:KBounds"
+    # GGM has no K even when its placeholder is smaller than the initial count.
+    assert sp.subepidemicSearchSpace(1, [50., 20.], 0, 0)[0][3] == 20
 
 
 def test_rate_bounds_settings():

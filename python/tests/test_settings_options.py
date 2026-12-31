@@ -36,7 +36,7 @@ def test_overrides_from_a_dict_or_a_function():
 
 @pytest.mark.parametrize(
     "override",
-    [dict(polishTol=1), dict(polish=3), dict(agreementTol=0), dict(rUpperBoundFactor=-1), dict(fitMaxAttempts=0),
+    [dict(legacyBounds=2), dict(polishTol=1), dict(polish=3), dict(agreementTol=0), dict(rUpperBoundFactor=-1), dict(fitMaxAttempts=0),
      dict(bootstrapStarts=1.5), dict(rLB=[1, np.nan]), dict(rngSeed=-3), dict(rngSeed=2.5), dict(baselineWindow=0),
      dict(maxSkippedRefitFraction=2), dict(firstThresholdStartFactor=0.5), dict(notIdentifiedRatio=0),
      dict(evidenceRatioLimit=1), dict(PIIscale=[1, 0, 1]), dict(PIIscale=[1, 0, 2, 0, 1, 1]), dict(optimOptions=3)],
@@ -49,9 +49,12 @@ def test_invalid_fit_settings_are_refused(override):
 
 def test_fit_signature_ignores_report_only_settings():
     base = sp.subepidemicFitSignature()
-    assert base.fitRevision == "m7" and "PIIscale" not in base.settings and "rngSeed" in base.settings
+    assert base.fitRevision == "m8" and "PIIscale" not in base.settings and "rngSeed" in base.settings
     same, differences = sp.subepidemicFitSignature(base, compare=True)
     assert same and differences == []
+    assert base.settings.legacyBounds is False
+    same, differences = sp.subepidemicFitSignature(base, settings=dict(legacyBounds=True), compare=True)
+    assert not same and differences == ["legacyBounds"]
     same, _ = sp.subepidemicFitSignature(base, settings=dict(evidenceRatioLimit=1000, baselineWindow=14), compare=True)
     assert same
     same, differences = sp.subepidemicFitSignature(base, settings=dict(bootstrapStarts=3, KUB=5e6), compare=True)

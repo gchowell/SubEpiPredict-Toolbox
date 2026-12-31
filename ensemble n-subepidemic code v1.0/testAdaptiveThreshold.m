@@ -24,7 +24,7 @@ rehash
 U=struct('useParallel',false,'rLB',2,'rUB',2,'pLB',0,'pUB',0);
 save('controls.mat','U','-mat');
 base=subepidemicFitSignature();
-assert(strcmp(base.fitRevision,'m7') && ~base.settings.adaptiveThreshold);
+assert(strcmp(base.fitRevision,'m8') && ~base.settings.adaptiveThreshold);
 defaults=subepidemicFitSettings();
 assert(defaults.refineMaxRounds==10 && ~defaults.plotThresholdSensitivity);
 assert(~isfield(base.settings,'plotThresholdSensitivity'));
@@ -33,7 +33,7 @@ save('controls.mat','U','-mat');
 [same,differs]=subepidemicFitSignature(base);
 assert(same && isempty(differs));
 U=rmfield(U,'plotThresholdSensitivity');
-bad={'plotThresholdSensitivity',2; 'adaptiveThreshold',2; 'refineMaxRounds',0; 'refineMaxMinima',1.5; ...
+bad={'legacyBounds',2; 'plotThresholdSensitivity',2; 'adaptiveThreshold',2; 'refineMaxRounds',0; 'refineMaxMinima',1.5; ...
     'refineAICcTol',NaN; 'refineOnsetTol',-1};
 for j=1:size(bad,1)
     U.(bad{j,1})=bad{j,2};

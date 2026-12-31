@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from .errors import SubEpiPredictError, subepidemicWarning
+from .model import subepidemicIncidence
 from .utils import get_rng, mat2str
 
 
@@ -55,10 +56,9 @@ def AddPoissonError(yi, M, dist1, factor1=None, d=None, rng=None):
     -------
     ``curves``, ``len(yi)``-by-``M``. Its first row is ``yi[0]`` in every
     column: the first observation is not perturbed. Row ``t+1`` is drawn
-    around the increment ``yi[t+1] - yi[t]``. A zero expected count gives 0;
-    zero overdispersion gives the Poisson limit; where the cumulative curve
-    decreases the expected count is taken as 0. The result never contains NaN
-    or Inf.
+    around the corrected model increment. Zero means produce zero counts.
+    Zero overdispersion gives the Poisson limit. As in fitting, numerical
+    dips at a plateau are removed and larger decreases raise InvalidTrajectory.
     """
     rng = get_rng(rng)
     if d is None or (np.ndim(d) > 0 and np.size(d) == 0):
@@ -97,19 +97,7 @@ def AddPoissonError(yi, M, dist1, factor1=None, d=None, rng=None):
         )
         factor1 = 1.0
 
-    mu = np.diff(yi)
-    if dist1 in (1, 2, 3, 4, 5):
-        # Count means cannot be negative: a decreasing stretch has expected count 0.
-        # ODE noise on a flat curve is passed over; a real decrease is reported.
-        tolerance = 1e-6 * max(1.0, float(np.max(np.abs(yi))))
-        if np.any(mu < -tolerance):
-            subepidemicWarning(
-                "SubEpiPredict:DecreasingCurve",
-                "The cumulative model curve decreases at %d of %d steps (largest drop %g). "
-                "The expected count is taken as 0 there.",
-                int(np.sum(mu < -tolerance)), mu.size, float(np.max(-mu)),
-            )  # fmt: skip
-        mu = np.maximum(mu, 0)
+    mu = subepidemicIncidence(yi, 1)[0][1:]
 
     curves = np.zeros((yi.size, M))
     curves[0, :] = yi[0]
@@ -120,10 +108,10 @@ def AddPoissonError(yi, M, dist1, factor1=None, d=None, rng=None):
         # Normal distribution
         curves[1:, :] = mu[:, None] + factor1 * rng.standard_normal((mu.size, M))
     elif dist1 == 6:
-        # Laplace distribution around abs(increment), by its inverse CDF
+        # Laplace distribution around the increment, by its inverse CDF
         eps = np.finfo(float).eps
         U = np.minimum(np.maximum(rng.random((mu.size, M)), eps), 1 - eps) - 0.5
-        curves[1:, :] = np.abs(mu)[:, None] - factor1 * np.sign(U) * np.log1p(-2 * np.abs(U))
+        curves[1:, :] = mu[:, None] - factor1 * np.sign(U) * np.log1p(-2 * np.abs(U))
     else:
         # Poisson and negative binomial: VAR = mean*(1 + extraRatio)
         for t in range(mu.size):

@@ -2,11 +2,13 @@
 
 SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB. It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
 
-**Version 2.3.0** (fit revision `m7`). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
+**Version 2.3.0+m8** (fit revision `m8`, unreleased). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
 
-[Quick start](#quick-start) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
+[Quick start](#quick-start) · [Single-component validation](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
-**New in v2.3.0** — [See how the grid affects the estimated onset](#how-sensitive-is-the-second-onset). The original threshold grid remains the default. Optional refinement now allows up to **10 rounds** per local minimum. [Plot the included profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
+**Refit saved models when upgrading to m8.** This revision changes the default bounds for growth rates and carrying capacities, rejects invalid cumulative trajectories and preserves zero incidence on plateaus. See [model settings](#model-settings) for the compatibility option and [validation](docs/single-growth-validation.md) for the comparison with GrowthPredict.
+
+[See how the grid affects the estimated onset](#how-sensitive-is-the-second-onset). The original threshold grid remains the default. Optional refinement now allows up to **10 rounds** per local minimum. [Plot the included profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
 
 ## Quick start
 
@@ -43,7 +45,7 @@ Run_Fit_subepidemicFramework(areaColumn, origin);
     plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
 ```
 
-Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m7` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
+Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m8` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
 
 The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
 
@@ -151,15 +153,19 @@ With `onset_fixed = 0`, a later component starts when its predecessor reaches a 
 | 4 | Richards | `r C (1 − (C/K)^a)` |
 | 5 | Gompertz | `r C log(K/C)` |
 
-**Search interval for `r`.** The units of `r` depend on the model, and so does its default interval. When `p` is estimated, `r` is in cases^(1 − p) per time step, so the interval scales with the counts. When `p = 1`, `r` is a rate per time step, so the interval is fixed. One time step is one observation: a day, a week, or a year, according to `DT`. [Search space][search-space]
+**Search interval for `r`.** When the growth exponent `p` varies, the units of `r` are cases^(1 − p) per time step. When `p = 1`, the units are inverse time steps. One time step corresponds to one observation. The default bounds depend on the selected growth equation. [Search space][search-space]
 
 | `flag1` | Default interval for `r` |
 |---:|---|
-| 0, 1, 2 | Count-scaled: `mean(first two observations) / 200` to the larger of `50 × max(first two observations)` and `10 × max(observations)` |
+| 0, 1, 2 | `0.0001` to the larger of `50 × max(abs(y(1:2)))` and `10 × max(1, max(abs(y)))`, where `y` is the calibration series |
 | 3, 5 | `rRateBounds`, by default `[1e-3 10]` per time step |
 | 4 | The lower end of `rRateBounds` to the count-scaled upper end |
 
-To change the rate interval, set `U.rRateBounds = [lower upper]` in [options_fit_settings.m][overrides]. `U.rLB` and `U.rUB` replace either end for any model. `U.rBoundsByKernel = false` restores the count-scaled interval for every model, as used before fit revision `m2`. With that interval, a logistic, Richards, or Gompertz fit to a window that starts mid-epidemic can return a very large `r` with `K` below the events already observed. In the Richards model, `r` and `a` trade off as `a` approaches 0, so read the two estimates together. [Comparison on the bundled series][r-bounds-validation]
+To change the per-step rate interval, set `U.rRateBounds = [lower upper]` in [options_fit_settings.m][overrides]. Use `U.rLB` and `U.rUB` to override either end. Setting `U.rBoundsByKernel = false` disables the special rate limits for flags 3–5. For Richards, interpret `r` and `a` together because they can compensate for each other when `a` is near zero. [Historical comparison][r-bounds-validation]
+
+**Carrying capacity.** For flags 1–5 the default lower bound for each component is `IC + 1e-6 × max(1, IC)`, where `IC` is that component’s initial state. The default upper bound is `min(1e9, 1000 × max(1, sum(abs(y))))`. Check the fraction of bootstrap estimates at the bounds before interpreting a capacity estimate.
+
+**Sensitivity to the previous bounds.** Set `U.legacyBounds = true` to use the nominal m7 limits for `r` and `K`. The minimum feasible capacity, trajectory checks and exact zero-mean likelihoods still apply. This option cannot reproduce every historical fit. Refit after changing the setting.
 
 Since fit revision `m5`, the toolbox conditions all three negative-binomial models on the first observed count. It sets the initial condition for the trajectory. Observations 2 through *n* determine the fit, every bootstrap refit, and AICc. The sample size for AICc is *n* − 1. The parameter penalty counts the free coordinates of each fitted model, including dispersion when estimated, a searched onset threshold for multiple asynchronous components, and the profiled Gaussian variance or Laplace scale where applicable. Equal lower and upper bounds fix a parameter. A generalized logistic model with `pLB = pUB = 1` therefore has the same AICc as a logistic model with matching bounds on *r* and *K*. Refit previously saved models before using their rankings or forecasts with this revision.
 
@@ -320,7 +326,7 @@ The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`
 
 The six [MATLAB reference figures](docs/images/README_figures_info.txt) were generated on December 10, 2026 with revision `m5`. The [sensitivity figure](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) is a separate `m7` example.
 
-To regenerate the six figures under `m7`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
+To regenerate the six figures under `m8`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
 
 ```matlab
 make_readme_figures
@@ -343,7 +349,7 @@ The fit and forecast plotters write to the same ranked calibration-score CSV. To
 | MATLAB cannot find an input file or a saved rank | Check the current folder, snapshot date, column, and `cumulative-` prefix. Fit the same series and settings before plotting |
 | The fitter skips a series or retains fewer ranks than requested | Check the retained observations and the candidate diagnostics for inactive components or insufficient data for AICc |
 | An older fit warns that its parameter bounds were rebuilt | The identifiability report uses the current bounds when the saved fit lacks them. Rerun the fit with the intended bounds before interpreting bound-relative diagnostics. |
-| A logistic, Richards, or Gompertz fit differs from one saved before fit revision `m2` | The default interval for `r` changed for these three models. Set `U.rBoundsByKernel = false` to reproduce the earlier fit. Fits with `flag1` 0, 1, or 2 are unaffected. |
+| A fit differs from an earlier revision | Refit under m8 and check the saved fit signature. For a sensitivity comparison with m7 limits, use `U.legacyBounds = true`. To also disable the kernel-specific rate limits introduced in m2, set `U.rBoundsByKernel = false`. |
 | An AICc differs from a historical run | The AICc is now the complete likelihood of the calibration points after the first one, the same quantity as in GrowthPredict and QuantDiffForecast. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include `sum(log(y!))` (before: twice the objective without it, about -1.09e6 in the quick start). The first point is not counted, because the model starts at the first observation and every fitted curve passes through it: the sample size is `n - 1`, and its residual, which is not zero when least squares is fitted to a moving average, is left out. Least squares counts the residual variance as a parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change; AICc values are not comparable with earlier ones. Within one run the constants are the same for every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation. The rolling forecast fits again a date saved before `m3`. Historical results from revision `m3` are archived in the [December 5 comparison](python/docs/validation/quickstart_vs_matlab.txt). Read the figure settings for the revision and objective used by the displayed plots. |
 | A generalized Richards fit (`flag1 = 2`) differs from one saved before fit revision `m4` | The model is now `r C^p (1 − (C/K)^a)`, with the exponent `a` on `C/K`, as in GrowthPredict. With `p = 1` it is the Richards model (`flag1 = 4`) and with `a = 1` the generalized logistic model (`flag1 = 1`). Before, it was `r C^p (1 − C/K)^a`, a different curve for `a ≠ 1`: estimates of `a`, `r`, and `K` from the two forms are not comparable, and the earlier form is no longer available. Fits with any other `flag1` do not change. The rolling forecast fits again a date saved before `m4`. |
 | `fracUB` is high for `r` in a logistic or Gompertz fit | The estimates reached the upper end of `rRateBounds`, 10 per time step by default. Widen it with `U.rRateBounds` and refit. |
@@ -362,7 +368,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m7`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m8`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 

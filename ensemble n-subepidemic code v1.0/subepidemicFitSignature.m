@@ -46,7 +46,8 @@ function varargout = subepidemicFitSignature(saved)
 %   'm5'  Conditional NB fit/refit and bound-aware AICc penalties.
 %   'm6'  Optional adaptive refinement of threshold profiles.
 %   'm7'  Default adaptive refinement round limit increased to ten.
-fitRevision = 'm7';
+%   'm8'  Component-specific K bounds, r floor and exact zero means.
+fitRevision = 'm8';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction', ...
     'plotThresholdSensitivity'};

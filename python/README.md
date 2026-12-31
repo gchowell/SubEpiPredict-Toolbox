@@ -1,5 +1,7 @@
 # SubEpiPredict for Python
 
+**Version 2.3.0+m8** (fit revision `m8`, unreleased). Refit saved analyses before forecasting. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+
 [Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
 
 A Python port of the SubEpiPredict MATLAB toolbox: fit ensemble n-sub-epidemic models to an incidence series, rank them by AICc, and forecast the next observations with the top-ranked models and their ensembles, with a parametric bootstrap for the uncertainty.
@@ -22,7 +24,7 @@ The editable install (`-e`) leaves the package in the repository, where it finds
 
 ## Adaptive thresholds
 
-Version 2.3.0 (fit revision `m7`) allows up to ten rounds of adaptive refinement per local minimum. For the original grid alone, leave the defaults unchanged. To refine and export a two-panel sensitivity PNG, pass `fit_settings={"adaptiveThreshold": True, "plotThresholdSensitivity": True}` to the fit driver. Use `sp.plotThresholdSensitivity(fit.screen)` or pass an ABC MAT file or profile CSV to draw a saved profile. See the [examples and interpretation](../docs/adaptive-threshold.md).
+Since fit revision `m7`, the default limit has been ten rounds of adaptive refinement per local minimum. For the original grid alone, leave the defaults unchanged. To refine and export a two-panel sensitivity PNG, pass `fit_settings={"adaptiveThreshold": True, "plotThresholdSensitivity": True}` to the fit driver. Use `sp.plotThresholdSensitivity(fit.screen)` or pass an ABC MAT file or profile CSV to draw a saved profile. See the [examples and interpretation](../docs/adaptive-threshold.md).
 
 ## Quick start
 
@@ -85,7 +87,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m7` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m8` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -146,7 +148,9 @@ ranked, ensembles, baseline, by_horizon = sp.plotForecast_subepidemicFramework(
 
 `fit_settings` takes the settings of `options_fit_settings.m` as a dict (bounds, log scales, optimizer options, random seed, parallel use, report limits; `help(sp.subepidemicFitSettings)` lists them). Unknown names are an error.
 
-**Bounds of `r`.** For the logistic and Gompertz models (`flag1` 3 and 5), `r` is searched in `rRateBounds`, by default `(1e-3, 10)` per time step; the Richards model (4) takes the lower end only. The models with `p` estimated (0, 1, 2) keep the count-scaled bounds. `fit_settings={'rRateBounds': (1e-4, 20)}` changes the interval and `fit_settings={'rBoundsByKernel': False}` restores the count-scaled bounds for every model, as before fit revision `m2`. The main README explains why.
+**Growth and capacity bounds.** For flags 0–2, the default lower bound for `r` is 0.0001. Logistic and Gompertz use `rRateBounds`, by default `(1e-3, 10)` per step. Richards uses only the lower end of this interval. For flags 1–5 each `K` must exceed its component’s initial state. The default upper limit scales with the calibration counts. See the [formulas and overrides](../README.md#model-settings).
+
+Use `fit_settings={"legacyBounds": True}` to compare with the nominal m7 bounds. The feasibility checks for `K`, trajectory checks and zero-mean likelihoods remain active. Setting `rBoundsByKernel=False` disables the special rate limits for flags 3–5.
 
 **Parallel runs.** `fit_settings={'useParallel': True}` runs the local solves of each multi-start on a pool of worker processes. The numbers are the same as in a serial run. It is off by default (the MATLAB file switches it on) because on Windows and macOS a script that starts worker processes must protect its entry point:
 
@@ -198,7 +202,7 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m7`**
+**Compare current fits under `m8`**
 
 First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
@@ -208,11 +212,11 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m7`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m7.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m8`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m8.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 
-[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic, Richards and Gompertz models with the earlier count-scaled bounds and with the current ones, on 44 calibration windows of the bundled series (Poisson likelihood, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt). With one sub-epidemic, the current bounds gave a lower AICc in 35 logistic and 35 Gompertz windows and the same AICc in the other 9 of each; the earlier bounds returned a carrying capacity below half of the events already observed in 26 and 28 windows, the current ones in none. For the Richards model the AICc was lower in 18 windows, the same in 23 and higher in 3, by 5 to 24 units with forecasts that agree to 0.1%. The quick start uses the generalized logistic model, whose bounds were unaffected by this change.
+[`docs/validation/r_bounds_by_kernel.py`](docs/validation/r_bounds_by_kernel.py) fits the logistic, Richards and Gompertz models with the earlier count-scaled bounds and the kernel-specific bounds, on 44 calibration windows of the bundled series (Poisson likelihood, 10 start points, seed 1). The results are in [`r_bounds_by_kernel.txt`](docs/validation/r_bounds_by_kernel.txt). In that historical comparison with one sub-epidemic, the kernel-specific bounds gave a lower AICc in 35 logistic and 35 Gompertz windows and the same AICc in the other 9 of each; the earlier bounds returned a carrying capacity below half of the events already observed in 26 and 28 windows, the kernel-specific ones in none. For the Richards model the AICc was lower in 18 windows, the same in 23 and higher in 3, by 5 to 24 units with forecasts that agree to 0.1%. The quick start uses the generalized logistic model, whose bounds were unaffected by this change.
 
 ## Citation and license
 

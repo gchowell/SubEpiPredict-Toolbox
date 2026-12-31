@@ -265,7 +265,7 @@ def plotFit_subepidemicFramework(
             piiLB = vector(diag["searchLB"])
             piiUB = vector(diag["searchUB"])
         else:
-            piiLB, piiUB, _, _ = subepidemicSearchSpace(npatches, data1[:, 1], flag1, method1, fitSettings)
+            piiLB, piiUB, _, _ = subepidemicSearchSpace(npatches, data1[:, 1], flag1, method1, fitSettings, onset_fixed)
             subepidemicWarning(
                 "SubEpiPredict:PIIBoundsRebuilt",
                 "Ranked model %d was saved without its search bounds. The PII report uses the bounds of the "

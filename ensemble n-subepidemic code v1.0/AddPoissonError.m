@@ -34,12 +34,8 @@ function curves=AddPoissonError(yi,M,dist1,factor1,d)
 %     SubEpiPredict:UnderdispersedFactor. (AddErrorStructure.m stops with an
 %     error there, because the SEIR toolbox floors the factor where it is
 %     estimated.)
-%   * Where the cumulative curve decreases, the count distributions have no
-%     valid mean. The expected count is taken as 0 there. A decrease within
-%     1e-6 of the largest value is ODE noise on a plateau and is passed over
-%     silently; a larger one gives warning SubEpiPredict:DecreasingCurve,
-%     because a model curve should not decrease. (The earlier code drew
-%     around the absolute value of the increment, without a message.)
+%   * All noise models use the same incidence as fitting. Numerical dips
+%     at a plateau are removed. Larger decreases raise InvalidTrajectory.
 %   * Inputs are checked: a missing, empty, negative or non-finite noise scale
 %     is an error that names it, not a failure further on.
 %   * Draws are made one time point at a time for all M curves at once. With
@@ -84,18 +80,8 @@ if dist1==2 && factor1<1
     factor1=1;
 end
 
-mu=diff(yi);
-if any(dist1==1:5)
-    % Count means cannot be negative: a decreasing stretch has expected count 0.
-    % ODE noise on a flat curve is passed over; a real decrease is reported.
-    tolerance=1e-6*max(1,max(abs(yi)));
-    if any(mu<-tolerance)
-        subepidemicWarning('SubEpiPredict:DecreasingCurve', ...
-            ['The cumulative model curve decreases at %d of %d steps (largest drop %g). ', ...
-             'The expected count is taken as 0 there.'],sum(mu<-tolerance),numel(mu),max(-mu));
-    end
-    mu=max(mu,0);
-end
+increments=subepidemicIncidence(yi,1);
+mu=increments(2:end);
 
 curves=zeros(numel(yi),M);
 curves(1,:)=yi(1);
@@ -110,9 +96,9 @@ switch dist1
         curves(2:end,:)=repmat(mu,1,M)+factor1*randn(numel(mu),M);
 
     case 6
-        % Laplace distribution around abs(increment), by its inverse CDF
+        % Laplace distribution around the increment, by its inverse CDF
         U=min(max(rand(numel(mu),M),eps),1-eps)-0.5;
-        curves(2:end,:)=repmat(abs(mu),1,M)-factor1*sign(U).*log1p(-2*abs(U));
+        curves(2:end,:)=repmat(mu,1,M)-factor1*sign(U).*log1p(-2*abs(U));
 
     otherwise
         % Poisson and negative binomial: VAR = mean*(1 + extraRatio)

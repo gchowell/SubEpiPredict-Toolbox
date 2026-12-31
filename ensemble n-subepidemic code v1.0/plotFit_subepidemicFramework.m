@@ -419,7 +419,7 @@ for rank1=topmodels1
         piiLB=bootstrapDiagnostics.searchLB;
         piiUB=bootstrapDiagnostics.searchUB;
     else
-        [piiLB,piiUB]=subepidemicSearchSpace(npatches,data1(:,2),flag1(1),method1,piiSettings);
+        [piiLB,piiUB]=subepidemicSearchSpace(npatches,data1(:,2),flag1(1),method1,piiSettings,onset_fixed);
         subepidemicWarning('SubEpiPredict:PIIBoundsRebuilt', ...
             ['Ranked model %d was saved without its search bounds. The PII report uses the bounds of the ', ...
              'current settings; if the bound settings changed since the fit, rerun the fit.'],rank1);

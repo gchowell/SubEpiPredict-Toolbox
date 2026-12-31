@@ -76,6 +76,9 @@ for j=1:numel(parameters)
             'Growth parameters must be finite, real numeric vectors.');
     end
 end
+if flag1~=0 && any(Ks1(:)<=IC(:))
+    error('SubEpiPredict:InvalidTrajectory','Each carrying capacity must exceed its patch initial state.');
+end
 if ~(isstruct(odeOptions) && isscalar(odeOptions))
     error('SubEpiPredict:InvalidOdeOptions','odeOptions must be an odeset structure.');
 end
@@ -175,6 +178,14 @@ while currentTime<t(end)
             x(rows,:)=deval(sol,t(rows).').';
         end
     end
+    % Interpolation can introduce small *positive* increments even when
+    % the derivative is identically zero. Preserve these known constants
+    % exactly, including dormant seeds up to their activation time.
+    stationary=~segmentActive(:) | rs1(:)==0 | ((flag1==2 || flag1==4) & as1(:)==0);
+    if any(stationary)
+        x(rows,stationary)=repmat(currentState(stationary).',numel(rows),1);
+        stopState(stationary)=currentState(stationary);
+    end
     currentTime=stopTime;
     currentState=stopState(:);
 
@@ -198,13 +209,7 @@ while currentTime<t(end)
     end
 end
 
-if ~isreal(x) || any(~isfinite(x(:)))
-    error('SubEpiPredict:InvalidTrajectory', ...
-        'Simulation must return a finite, real state at every requested time.');
-end
-if nargout>2
-    [totinc,patchIncidence]=subepidemicIncidence(x,onset_fixed);
-end
+[totinc,patchIncidence,x]=subepidemicIncidence(x,onset_fixed);
 if nargout>4
     activation=struct('active',active,'time',activationTimes, ...
         'predecessorCount',activationCounts,'initialActive',initialActive, ...

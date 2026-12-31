@@ -112,12 +112,10 @@ def subepidemicAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
         y = np.empty(0)
     if not (y.size > 0 and np.all(np.isfinite(y))):
         raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "ydata must be a nonempty finite real vector.")
-    if not (_is_number(firstFitted) and math.isfinite(float(firstFitted))):
-        raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "firstFitted must be one finite real number.")
+    if not (_is_number(firstFitted) and math.isfinite(float(firstFitted)) and float(firstFitted) >= 0):
+        raise SubEpiPredictError("SubEpiPredict:AICcAdjustment", "firstFitted must be finite and nonnegative.")
     y1 = float(y[0])
     f1 = float(firstFitted)
-    if f1 == 0:
-        f1 = 0.001  # the objective's own replacement of a zero fitted value
 
     logFactorialTerm = 0.0
     if method1 in (1, 3, 4, 5):
@@ -129,7 +127,11 @@ def subepidemicAICcAdjustment(method1, ydata, firstFitted, alpha=None, d=None):
         elif method1 == 6:
             firstPointTerm = abs(y1 - f1)
         elif method1 == 1:
-            firstPointTerm = float(-(y1 * np.log(f1) - f1))
+            if y1 < 0 or (y1 > 0 and f1 == 0):
+                raise SubEpiPredictError(
+                    "SubEpiPredict:AICcAdjustment", "Invalid first Poisson count or zero mean for a positive count."
+                )
+            firstPointTerm = f1 if y1 == 0 else float(f1 - y1 * np.log(f1))
         else:
             firstPointTerm = 0.0  # already excluded from the NB objective
     if not math.isfinite(firstPointTerm):

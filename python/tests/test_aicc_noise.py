@@ -158,9 +158,9 @@ def test_the_data_term_does_not_change_the_comparison_of_two_candidates():
 
 
 def test_aicc_adjustment_conventions_and_input_checks():
-    # a fitted value of 0 is scored as 0.001, as in the objective
+    # a fitted zero and observed zero give a zero first-point term
     adjust, info = sp.subepidemicAICcAdjustment(1, [0.0, 3, 5], 0.0)
-    assert info.firstPointTerm == pytest.approx(0.001) and info.logFactorialTerm == pytest.approx(math.log(6 * 120))
+    assert info.firstPointTerm == 0 and info.logFactorialTerm == pytest.approx(math.log(6 * 120))
     # the data term uses floor(y), as the optimizer does: log(3!) + log(5!) for 3.9 and 5.2
     assert sp.subepidemicAICcAdjustment(1, [4.0, 3.9, 5.2], 4.0)[1].logFactorialTerm == pytest.approx(math.log(6 * 120))
     # least squares and absolute deviations have no data term
@@ -262,14 +262,14 @@ def test_same_seed_same_curves():
     assert not np.array_equal(sp.AddPoissonError(CUM, 7, 3, 1.5), a)
 
 
-def test_warnings_for_underdispersion_and_decreasing_curves():
+def test_underdispersion_warning_and_decreasing_curve_rejection():
     with pytest.warns(SubEpiPredictWarning, match="UnderdispersedFactor"):
         c = sp.AddPoissonError(CUM, 5000, 2, 0.4, rng=np.random.default_rng(1))
     assert np.allclose(c[1:].var(axis=1, ddof=1), MEAN, rtol=0.2)  # Poisson instead
     down = np.array([10.0, 30.0, 25.0, 40.0])
-    with pytest.warns(SubEpiPredictWarning, match="DecreasingCurve"):
-        c = sp.AddPoissonError(down, 100, 1)
-    assert np.all(c[2] == 0)
+    for dist in range(7):
+        with pytest.raises(SubEpiPredictError, match="InvalidTrajectory"):
+            sp.AddPoissonError(down, 100, dist, 1.0)
     # ODE noise on a plateau is passed over silently
     import warnings
 

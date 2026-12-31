@@ -290,19 +290,42 @@ def subepidemicIncidence(x, onset_fixed):
     time. Later rows are interval increments. Only the first row is corrected
     for the one-case seeds of the asynchronous sub-epidemics 2..n.
 
-    Returns ``(totinc, patchIncidence)``.
+    Returns ``(totinc, patchIncidence)``. Each patch must be nondecreasing
+    to the default solver tolerance.
     """
+    total, patch, _ = _checked_incidence(x, onset_fixed)
+    return total, patch
+
+
+def _checked_incidence(x, onset_fixed):
+    """Return the corresponding cumulative state as well as both incidences."""
+    if np.iscomplexobj(x):
+        raise SubEpiPredictError("SubEpiPredict:InvalidTrajectory", "Cumulative states must be real.")
     x = np.asarray(x, dtype=float)
     if x.ndim == 1:
         x = x.reshape(-1, 1)
     if x.ndim != 2 or x.size == 0:
         raise SubEpiPredictError("SubEpiPredict:InvalidTrajectory", "x must be a nonempty numeric matrix.")
     onset_fixed = _check_onset_mode(onset_fixed)
+    if not np.all(np.isfinite(x)) or np.any(x < 0):
+        raise SubEpiPredictError("SubEpiPredict:InvalidTrajectory", "Cumulative states must be finite and nonnegative.")
+    # Test each patch against its own peak. A rebound from a tiny numerical
+    # dip must not create extra cases, nor can another patch hide a decline.
+    peak = np.maximum.accumulate(x, axis=0)
+    if np.any(peak - x > 1e-10 + 1e-8 * peak):
+        raise SubEpiPredictError(
+            "SubEpiPredict:InvalidTrajectory", "A cumulative patch trajectory decreases beyond solver tolerance."
+        )
+    x = peak
     patchIncidence = np.vstack([x[0:1, :], np.diff(x, axis=0)])
     if onset_fixed == 0:
         patchIncidence[0, 1:] = patchIncidence[0, 1:] - 1
     totinc = patchIncidence.sum(axis=1)
-    return totinc, patchIncidence
+    if np.any(patchIncidence[0] < 0) or not np.all(np.isfinite(totinc)):
+        raise SubEpiPredictError(
+            "SubEpiPredict:InvalidTrajectory", "Seed-corrected incidence must be finite and nonnegative."
+        )
+    return totinc, patchIncidence, x
 
 
 def subepidemicOdeOptions():
@@ -544,6 +567,10 @@ def simulateSubepidemic(
             )
     rs, ps, as_, Ks = [[float(v) for v in a.ravel()] for a in parameters]
 
+    if flag1 != 0 and np.any(np.asarray(Ks) <= initializeSubepidemicState(I0, n, onset_fixed)[0]):
+        raise SubEpiPredictError(
+            "SubEpiPredict:InvalidTrajectory", "Each carrying capacity must exceed its patch initial state."
+        )
     if not isinstance(odeOptions, dict):
         raise SubEpiPredictError("SubEpiPredict:InvalidOdeOptions", "odeOptions must be an odeset structure.")
     if odeOptions.get("Events") is not None:
@@ -566,7 +593,7 @@ def simulateSubepidemic(
     x, active, actTime, actCount, initialActive, nSegments = _simulate_core(
         t, float(I0), n, onset_fixed, float(onset_thr), flag1, rs, ps, as_, Ks, rtol, atol
     )
-    totinc, patchIncidence = subepidemicIncidence(x, onset_fixed)
+    totinc, patchIncidence, x = _checked_incidence(x, onset_fixed)
     activation = Struct(
         active=active, time=actTime, predecessorCount=actCount, initialActive=initialActive, nSegments=nSegments
     )

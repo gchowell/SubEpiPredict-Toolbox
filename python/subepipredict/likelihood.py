@@ -33,7 +33,9 @@ def subepidemicNegativeBinomialNLL(y, mu, alpha, d, method):
     in the original objective. For fractional ``y`` the legacy convention is
     kept: the product term uses ``floor(y)`` factors,
     ``gammaln(r + floor(y)) - gammaln(r)``, and the other terms ``y`` itself.
-    ``mu`` must be strictly positive. Invalid numeric values return ``inf``;
+    At ``mu = 0`` a zero observation contributes zero and a positive count
+    gives ``inf``. Method 5 requires positive d when alpha is positive.
+    Invalid numeric values return ``inf``;
     shape and method errors raise. At ``alpha = 0`` integer ``y`` give the
     Poisson limit and fractional ``y`` give ``inf``.
     """
@@ -67,8 +69,16 @@ def subepidemicNegativeBinomialNLL(y, mu, alpha, d, method):
         return nll
     y = y.astype(float).ravel()
     mu = mu.astype(float).ravel()
-    if np.any(~np.isfinite(y) | (y < 0) | ~np.isfinite(mu) | (mu <= 0)):
+    if np.any(~np.isfinite(y) | (y < 0) | ~np.isfinite(mu) | (mu < 0)) or (method == 5 and alpha > 0 and d <= 0):
         return nll
+    # Drop zero contributions before logarithms and the alpha=0 Poisson limit.
+    zero = mu == 0
+    if np.any(zero):
+        if np.any(y[zero] > 0):
+            return nll
+        if np.all(zero):
+            return 0.0
+        y, mu = y[~zero], mu[~zero]
     alpha = float(alpha)
     d = float(d)
     n = np.floor(y)
@@ -202,8 +212,10 @@ def subepidemicObjective(z, context):
         the end of the grid), ``activation``, ``curve`` (fitted incidence).
 
     A parameter vector is invalid (``detail.success`` False, ``value`` 1e10)
-    when the simulation fails, the trajectory is identically zero, or the
-    objective is not a finite real number.
+    when the simulation fails, a wholly zero trajectory contradicts a
+    positive initial observation, or the objective is nonfinite. A zero
+    mean contributes zero for a zero count and invalidates a count
+    likelihood for a positive observation.
     """
     value = 1e10
     detail = Struct(success=False, message="", nActive=0, activation=None, curve=None)
@@ -224,17 +236,27 @@ def subepidemicObjective(z, context):
         d = float(zz[-1])
         detail.activation = activation
         detail.nActive = int(np.sum(activation.active))
-        if np.sum(yfit) == 0:
-            detail.message = "The fitted trajectory is identically zero."
+        if np.iscomplexobj(context["ydata"]):
+            detail.message = "Expected real observations."
             return value, detail
-        yfit = np.where(yfit == 0, 0.001, yfit)  # legacy convention, kept so objectives are comparable
         ydata = np.asarray(context["ydata"], dtype=float).ravel()
+        if ydata.size != yfit.size or not np.all(np.isfinite(ydata)) or np.any(~np.isfinite(yfit) | (yfit < 0)):
+            detail.message = "Expected finite data and matching finite, nonnegative incidence."
+            return value, detail
+        if ydata[0] > 0 and np.all(yfit == 0):
+            detail.message = "The fitted trajectory is identically zero despite a positive initial observation."
+            return value, detail
         method1 = context["method1"]
         with np.errstate(all="ignore"):
             if method1 == 0:
                 v = float(np.sum((ydata - yfit) ** 2))
             elif method1 == 1:
-                v = float(-np.sum(ydata * np.log(yfit) - yfit))
+                # A zero count contributes its mean, including at a zero mean.
+                if np.any((ydata < 0) | ((ydata > 0) & (yfit == 0))):
+                    detail.message = "Invalid Poisson count or zero mean for a positive count."
+                    return value, detail
+                positive = yfit > 0
+                v = float(np.sum(yfit[positive] - ydata[positive] * np.log(yfit[positive])))
             elif method1 in (3, 4, 5):
                 v = subepidemicNegativeBinomialNLL(ydata[1:], yfit[1:], alpha, d, method1)
             elif method1 == 6:

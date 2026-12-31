@@ -11,15 +11,20 @@ function S = subepidemicFitSettings()
 %     logScaleR, logScaleK, logScaleAlpha   true: r, K and the negative-
 %         binomial alpha are searched on a log scale. The bounds themselves do
 %         not change; only the coordinates the optimizer and the Latin
-%         hypercube work in. With K in [20, 1e10] a linear scale puts 20 of 21
-%         start points above 10 times the total count.
-%     rLB, rUB, pLB, pUB, aLB, aUB, KLB, KUB   [] = the legacy bound of
-%         getbounds.m. A scalar applies to every sub-epidemic; a vector gives
+%         hypercube work in.
+%     legacyBounds   false: flags 0-2 use r >= 1e-4 per observation step.
+%         For flags 1-5 the default upper K is min(1e9,1000*max(1,sum(abs(y)))).
+%         Each K exceeds its component seed by at least 1e-6*max(1,seed).
+%         For a sensitivity run set U.legacyBounds = true in options_fit_settings.m
+%         to request the m7 nominal r and K bounds. Feasibility constraints
+%         and zero-mean rules remain active in both modes.
+%     rLB, rUB, pLB, pUB, aLB, aUB, KLB, KUB   [] = the default bound.
+%         A scalar applies to every sub-epidemic. A vector gives
 %         one value per sub-epidemic (the first n entries are used). Setting a
 %         lower bound equal to its upper bound fixes the parameter.
 %     rUpperBoundFactor   10: the default upper bound of r is the larger of
 %         the legacy bound, 50*max(first two observations), and 10 times the
-%         largest count of the calibration series. The legacy bound depends
+%         largest count (at least one in m8). The legacy bound depends
 %         on how the series happens to start (50 when it starts with 1, 0)
 %         and was reached by fits and bootstrap refits. 0 gives the legacy
 %         bound alone. Has no effect where rUB is set.
@@ -28,8 +33,8 @@ function S = subepidemicFitSettings()
 %         from rRateBounds instead of the counts: both ends for logistic and
 %         Gompertz, the lower end for Richards (r trades off against a as
 %         a -> 0). The count-based bounds put the lower bound of r at 10 per
-%         step for a window that starts near 2000 cases. false: the
-%         count-based bounds for every kernel, as before.
+%         step for a window that starts near 2000 cases. false disables
+%         the special rate bounds for flags 3-5.
 %     rRateBounds       [1e-3 10]: [lower upper] rate per time step, with
 %         0 < lower <= upper. rLB and rUB still take precedence.
 %
@@ -124,7 +129,7 @@ function S = subepidemicFitSettings()
 S = struct( ...
     'logScaleR',true,'logScaleK',true,'logScaleAlpha',true, ...
     'rLB',[],'rUB',[],'pLB',[],'pUB',[],'aLB',[],'aUB',[],'KLB',[],'KUB',[], ...
-    'rUpperBoundFactor',10, ...
+    'legacyBounds',false,'rUpperBoundFactor',10, ...
     'rBoundsByKernel',true,'rRateBounds',[1e-3 10], ...
     'countLikelihoodOnRawData',true, ...
     'optimOptions',struct(), ...
@@ -162,7 +167,7 @@ if exist('options_fit_settings','file')==2
 end
 
 % ---- validation -------------------------------------------------------------
-flags = {'logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold','plotThresholdSensitivity'};
+flags = {'legacyBounds','logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold','plotThresholdSensitivity'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))

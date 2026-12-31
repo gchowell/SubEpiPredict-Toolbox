@@ -273,7 +273,7 @@ for outbreak1=outbreakList
     timelags=index1(1)-1;
 
     if numel(data1)>=2
-        [lbMax,ubMax]=subepidemicSearchSpace(npatches_fixed,data1,flag1,method1);
+        [lbMax,ubMax]=subepidemicSearchSpace(npatches_fixed,data1,flag1,method1,[],onset_fixed);
         numparams=get_nparams(method1,dist1,npatches_fixed,flag1,1,onset_fixed,ubMax>lbMax);
         if numparams>=calibrationperiod1
             error('Number of estimated parameters should be smaller than the calibration period. Consider reducing <npatches_fixed> or increasing the length of the calibration period.')

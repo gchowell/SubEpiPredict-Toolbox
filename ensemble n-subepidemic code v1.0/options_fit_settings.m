@@ -21,14 +21,15 @@ U = struct();
 % never increase the number of ensemble candidates.
 
 % ---- bounds (empty or absent = default bound, see subepidemicSearchSpace.m) --
-% The lower bound of r is the legacy one, mean(first two observations)/200.
-% In tests with calibration windows that start mid-epidemic the fits stayed
-% above it (they use a large r with a small p), so it was kept. A fixed floor
-% instead:
+% Flags 0-2 use a lower bound of 1e-4 for r. To request the nominal m7
+% bounds for r and K, uncomment the next option. Each K must still exceed
+% the initial state of its component, and zero means remain exact.
+% U.legacyBounds = true;
+% To set a different lower bound for r, use
 % U.rLB = 1e-3;
 %
 % The upper bound of r is the larger of the legacy bound, 50*max(first two
-% observations), and 10 times the largest count. A fixed value instead:
+% observations), and 10 times max(1, largest count). To set a fixed upper bound, use
 % U.rUB = 500;
 % The legacy bound alone, as before (50 for a series that starts with 1, 0):
 % U.rUpperBoundFactor = 0;
@@ -39,7 +40,8 @@ U = struct();
 % U.rRateBounds = [1e-4 20];
 % U.rBoundsByKernel = false;
 %
-% Carrying capacity between 20 and 100 times the cumulative count, say 5e6:
+% Default K upper bound is min(1e9, 1000*max(1,sum(abs(data)))).
+% To override it for every component, use
 % U.KUB = 5e6;
 %
 % Fix p of every sub-epidemic at 1 (lower bound = upper bound):

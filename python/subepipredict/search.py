@@ -14,6 +14,7 @@ import math
 import numpy as np
 
 from .errors import SubEpiPredictError
+from .model import initializeSubepidemicState
 from .settings import resolve_fit_settings
 from .utils import Struct, get_rng
 
@@ -27,9 +28,9 @@ def _check_patch_count(npatches):
     return int(npatches)
 
 
-def _localBound(settings, name, legacy, npatches):
-    """One bound per sub-epidemic: the legacy value, or the setting when given."""
-    b = np.zeros(npatches) + legacy
+def _localBound(settings, name, default_value, npatches):
+    """One bound per sub-epidemic: the default value, or the setting when given."""
+    b = np.zeros(npatches) + default_value
     v = settings.get(name)
     if v is not None and np.size(v) > 0:
         v = np.asarray(v, dtype=float).ravel()
@@ -46,23 +47,27 @@ def _localBound(settings, name, legacy, npatches):
     return b
 
 
-def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None):
+def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None, onset_fixed=0):
     """Bounds, coordinate scales and seed of one candidate.
 
     Port of ``subepidemicSearchSpace.m``.
 
     Returns ``(LB, UB, isLog, z0)``.
 
-    ``LB``, ``UB``  bounds. r: from ``mean(|first two observations|)/200`` to
+    ``LB``, ``UB``  bounds. r: from ``1e-4`` to
         the larger of ``50*max(|first two observations|)`` and
-        ``settings.rUpperBoundFactor`` (10) times the largest count, for the
+        ``settings.rUpperBoundFactor`` (10) times max(1, largest count), for the
         kernels with p free (GGM, GLM, GRM). With ``settings.rBoundsByKernel``
         (default True) the kernels with p = 1 use ``settings.rRateBounds``
         (default 1e-3 to 10 per time step) instead: logistic and Gompertz
         both ends, Richards the lower end only. p: 0 to 1
         (GGM, GLM, GRM), fixed at 1 otherwise. a: 0 to 10 for GRM and
         Richards, fixed at 1 otherwise (also for Gompertz, whose equation does
-        not contain a). K: 20 to 1e10 (fixed at 20 for GGM, which has no K).
+        not contain a). For models using K, the minimum is each component's
+        initial state plus 1e-6 times the larger of 1 and that state. The upper
+        end is min(1e3*max(1,sum(abs(data))),1e9). GGM fixes its unused K at 20.
+        ``legacyBounds`` restores the previous nominal r and K defaults.
+        The minimum feasible K still applies to legacy and custom bounds.
         alpha: 1e-8 to 1e5 for methods 3, 4, 5, fixed at 0 otherwise. d: 0.2
         to 100 for method 5, fixed at 0 otherwise. A parameter with
         ``LB == UB`` is fixed. The settings ``rLB`` ... ``KUB`` replace a
@@ -74,6 +79,7 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None):
         data, alpha = 1, d = 1), projected into the bounds.
 
     ``data`` is the calibration incidence (the unsmoothed series).
+    ``onset_fixed`` is 0 for asynchronous (default), 1 for synchronous.
     """
     settings = resolve_fit_settings(settings)
     npatches = _check_patch_count(npatches)
@@ -93,14 +99,17 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None):
     if not (np.ndim(method1) == 0 and method1 in (0, 1, 2, 3, 4, 5, 6)):
         raise SubEpiPredictError("SubEpiPredict:InvalidMethod", "method1 must be an integer from 0 to 6.")
 
-    # ---- legacy bounds of getbounds.m ---------------------------------------
-    rlb = float(np.mean(np.abs(data[:2]))) / 200
+    # A large first count must not rule out slow growth near p = 1.
+    legacy = settings.get("legacyBounds", False)
+    rlb = 1e-4 if flag1 <= 2 and not legacy else float(np.mean(np.abs(data[:2]))) / 200
     rub = float(np.max(np.abs(data[:2]))) * 50
     # The legacy upper bound of r depends on the first two observations only. A
     # multiple of the largest count scales with the data and does not constrain
     # a sensible fit.
     if settings.get("rUpperBoundFactor") is not None:
-        rub = max(rub, settings.rUpperBoundFactor * float(np.max(np.abs(data))))
+        # A zero or tiny series must not give a default upper bound below rLB.
+        peak = float(np.max(np.abs(data)))
+        rub = max(rub, settings.rUpperBoundFactor * (peak if legacy else max(1.0, peak)))
     # Kernels with p fixed at 1 (logistic, Richards, Gompertz): r is a rate per
     # time step, while the bounds above are counts (r has units
     # cases^(1-p)/time only when p is free). For a window that starts with
@@ -114,27 +123,43 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None):
         rlb = float(settings.rRateBounds[0])
         if flag1 != 4:
             rub = float(settings.rRateBounds[1])
-    Kmax = 10000000000.0
+    # Use the simulator's patch seeds. GGM has no carrying capacity.
+    ic = initializeSubepidemicState(data[0], npatches, onset_fixed)[0]
+    if flag1 == 0:
+        Kmin = Kmax = 20
+    else:
+        feasible_K = ic + 1e-6 * np.maximum(1.0, ic)
+        Kmin = 20 if legacy else feasible_K
+        Kmax = 1e10 if legacy else min(1e3 * max(1.0, float(np.sum(np.abs(data)))), 1e9)
     if flag1 == 0:  # GGM
-        pb, ab, Kb = (0, 1), (1, 1), (20, 20)
+        pb, ab = (0, 1), (1, 1)
     elif flag1 == 1:  # GLM
-        pb, ab, Kb = (0, 1), (1, 1), (20, Kmax)
+        pb, ab = (0, 1), (1, 1)
     elif flag1 == 2:  # GRM
-        pb, ab, Kb = (0, 1), (0, 10), (20, Kmax)
+        pb, ab = (0, 1), (0, 10)
     elif flag1 == 3:  # Logistic
-        pb, ab, Kb = (1, 1), (1, 1), (20, Kmax)
+        pb, ab = (1, 1), (1, 1)
     elif flag1 == 4:  # Richards
-        pb, ab, Kb = (1, 1), (0, 10), (20, Kmax)
+        pb, ab = (1, 1), (0, 10)
     else:  # Gompertz: dC/dt = r*C*log(K/C) has no a
-        pb, ab, Kb = (1, 1), (1, 1), (20, Kmax)
+        pb, ab = (1, 1), (1, 1)
     rLB = _localBound(settings, "rLB", rlb, npatches)
     rUB = _localBound(settings, "rUB", rub, npatches)
     pLB = _localBound(settings, "pLB", pb[0], npatches)
     pUB = _localBound(settings, "pUB", pb[1], npatches)
     aLB = _localBound(settings, "aLB", ab[0], npatches)
     aUB = _localBound(settings, "aUB", ab[1], npatches)
-    KLB = _localBound(settings, "KLB", Kb[0], npatches)
-    KUB = _localBound(settings, "KUB", Kb[1], npatches)
+    KLB = _localBound(settings, "KLB", Kmin, npatches)
+    KUB = _localBound(settings, "KUB", Kmax, npatches)
+    if flag1 != 0:
+        KLB = np.maximum(KLB, feasible_K)
+        bad = np.flatnonzero(KUB < feasible_K)
+        if bad.size:
+            j = bad[0]
+            raise SubEpiPredictError(
+                "SubEpiPredict:KBounds",
+                "KUB for patch %d must be at least %.16g (initial state plus gap)." % (j + 1, feasible_K[j]),
+            )
 
     # ---- legacy bounds of the error-structure parameters (alpha, d) ---------
     if method1 in (0, 1, 2, 6):

@@ -99,7 +99,7 @@ fitSettings=subepidemicFitSettings();
 odeOptions=subepidemicOdeOptions();
 
 % Same bounds and coordinate scales as the screen used for this candidate.
-[LB,UB,isLog]=subepidemicSearchSpace(npatches,data,flag1,method1,fitSettings);
+[LB,UB,isLog]=subepidemicSearchSpace(npatches,data,flag1,method1,fitSettings,onset_fixed);
 freeMask=UB>LB;
 numparams=get_nparams(method1,dist1,npatches,flag1,1,onset_fixed,freeMask);
 

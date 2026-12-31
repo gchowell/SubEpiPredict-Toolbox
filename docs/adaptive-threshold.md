@@ -1,6 +1,6 @@
 # Adaptive onset threshold refinement
 
-Version 2.3.0 · Fit revision m7
+Examples from version 2.3.0 · Fit revision m7
 
 Use this option to check whether the timing of an inferred sub-epidemic depends on the spacing of the threshold grid. The original grid search remains the default. Refinement applies to asynchronous fits with at least two components.
 
@@ -100,7 +100,7 @@ The PNG checks require a graphics toolkit, fonts and PNG support. For example, t
 
 ## Fit the U.S. example
 
-Use a clean working copy or a distinct output folder for each experiment. The settings change the fit but the rank filenames retain their historical layout. A forecast uses saved ranks. Fit again after changing a numerical setting, including when switching back to the original grid. Rolling fits compare the m7 signature and the five search controls.
+Use a clean working copy or a distinct output folder for each experiment. The settings change the fit but the rank filenames retain their historical layout. A forecast uses saved ranks. Fit again after changing a numerical setting, including when switching back to the original grid. Rolling fits compare the current fit signature and the five search controls.
 
 ### MATLAB
 

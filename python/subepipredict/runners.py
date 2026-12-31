@@ -196,7 +196,7 @@ def Run_Fit_subepidemicFramework(
         timelags = int(index1[0])  # keeps track of the epidemic onset timing (nonzero case)
 
         if data1.size >= 2:
-            lbMax, ubMax, _, _ = subepidemicSearchSpace(npatches_fixed, data1, flag1, method1, fitSettings)
+            lbMax, ubMax, _, _ = subepidemicSearchSpace(npatches_fixed, data1, flag1, method1, fitSettings, onset_fixed)
             numparams = get_nparams(method1, dist1, npatches_fixed, flag1, 1, onset_fixed, ubMax > lbMax)
             if numparams >= calibrationperiod1:
                 raise SubEpiPredictError(

@@ -17,10 +17,10 @@ function nll = subepidemicNegativeBinomialNLL(y,mu,alpha,d,method)
 %   floor convention is explicit; platform-dependent colon endpoint rounding
 %   is not emulated.
 %
-%   MU must be strictly positive: the calling wrappers retain their existing
-%   zero-to-0.001 replacement and all-zero-trajectory penalty. Invalid numeric
-%   parameter/data values return +Inf, not NaN/complex values. Shape/method
-%   errors throw descriptive exceptions. At ALPHA=0, integer Y use the exact
+%   At MU=0 the count is zero with probability one. A zero observation
+%   contributes zero to NLL and a positive one gives +Inf. Invalid numeric
+%   parameter/data values return +Inf. Method 5 requires D>0 for ALPHA>0.
+%   Shape/method errors throw exceptions. At ALPHA=0, integer Y use the exact
 %   Poisson limit; fractional Y return +Inf (their legacy objective diverges).
 %
 %   No count-dependent loops or additional toolboxes are required. Log-domain
@@ -46,8 +46,16 @@ if ~isreal(y) || ~isreal(mu) || ...
 end
 y = double(y(:));
 mu = double(mu(:));
-if any(~isfinite(y) | y<0 | ~isfinite(mu) | mu<=0)
+if any(~isfinite(y) | y<0 | ~isfinite(mu) | mu<0) || (method==5 && alpha>0 && d<=0)
     return
+end
+% Drop zero contributions before logarithms and the alpha=0 Poisson limit.
+zero = mu==0;
+if any(zero)
+    if any(y(zero)>0), return, end
+    if all(zero), nll = 0; return, end
+    y = y(~zero);
+    mu = mu(~zero);
 end
 alpha = double(alpha);
 d = double(d);

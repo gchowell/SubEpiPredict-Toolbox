@@ -28,12 +28,13 @@ from .utils import rng as _seed_rng
 # m5: conditional NB fit/refit and bound-aware AICc penalties
 # m6: optional adaptive onset threshold refinement following the fixed grid
 # m7: allow ten refinement rounds by default
-FIT_REVISION = "m7"
+# m8: seed-aware capacities, r floor for flags 0-2, and exact zero-mean scores
+FIT_REVISION = "m8"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
     rLB=None, rUB=None, pLB=None, pUB=None, aLB=None, aUB=None, KLB=None, KUB=None,
-    rUpperBoundFactor=10,
+    legacyBounds=False, rUpperBoundFactor=10,
     rBoundsByKernel=True, rRateBounds=(1e-3, 10),
     countLikelihoodOnRawData=True,
     optimOptions=None,
@@ -71,10 +72,11 @@ def options_fit_settings():
 
     Examples of overrides::
 
+        U['legacyBounds'] = True        # historical bounds subject to per-component K feasibility
         U['rLB'] = 1e-3                 # fixed floor for r
         U['rUB'] = 500                  # fixed ceiling for r
         U['rUpperBoundFactor'] = 0      # the legacy upper bound of r alone
-        U['rBoundsByKernel'] = False    # count-based r bounds for every kernel, as before
+        U['rBoundsByKernel'] = False    # disable the special rate bounds for flags 3-5
         U['rRateBounds'] = (1e-4, 20)   # rate interval of r for logistic/Richards/Gompertz
         U['KUB'] = 5e6                  # carrying capacity at most 5e6
         U['pLB'] = 1; U['pUB'] = 1      # fix p of every sub-epidemic at 1
@@ -116,17 +118,22 @@ def subepidemicFitSettings(overrides=None):
     SEARCH SPACE (:func:`subepidemicSearchSpace`)
       ``logScaleR``, ``logScaleK``, ``logScaleAlpha``  True: r, K and the
           negative-binomial alpha are searched on a log scale.
-      ``rLB`` ... ``KUB``  None = the legacy bound. A scalar applies to every
+      ``legacyBounds``  False: flags 0-2 use r >= 1e-4. For flags 1-5
+          K exceeds the component's seed by at least 1e-6*max(1,seed).
+          Its default upper limit is min(1e9, 1000*max(1,sum(abs(y)))).
+          True requests m7 nominal bounds. The feasibility constraint and
+          zero-mean likelihoods apply in both modes.
+      ``rLB`` ... ``KUB``  None = the default bound. A scalar applies to every
           sub-epidemic; a vector gives one value per sub-epidemic. A lower
           bound equal to its upper bound fixes the parameter.
       ``rUpperBoundFactor``  10: the default upper bound of r is the larger of
-          50*max(first two observations) and 10 times the largest count.
+          50*max(first two observations) and 10 times max(1, largest count).
           0 gives the legacy bound alone.
       ``rBoundsByKernel``  True: the kernels with p = 1 (logistic, Richards,
           Gompertz), whose r is a rate per time step, take the bounds of r
           from ``rRateBounds`` instead of the counts: both ends for logistic
           and Gompertz, the lower end for Richards (r trades off against a).
-          False gives the count-based bounds for every kernel, as before.
+          False disables these special rate bounds for flags 3-5.
       ``rRateBounds``  (1e-3, 10): [lower, upper] rate per time step,
           0 < lower <= upper. ``rLB`` and ``rUB`` still take precedence.
 
@@ -190,7 +197,7 @@ def subepidemicFitSettings(overrides=None):
         S.optimOptions = Struct()
 
     # ---- validation -------------------------------------------------------------
-    for name in ("logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
+    for name in ("legacyBounds", "logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
                  "continuationStart", "rBoundsByKernel", "adaptiveThreshold", "plotThresholdSensitivity"):  # fmt: skip
         v = S[name]
         if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):

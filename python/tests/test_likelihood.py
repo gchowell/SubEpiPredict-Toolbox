@@ -38,6 +38,18 @@ def test_small_dispersion_approaches_the_poisson_limit():
     assert sp.subepidemicNegativeBinomialNLL(Y, MU, 1e-10, 1, 4) == pytest.approx(poissonValue, rel=1e-6)
 
 
+@pytest.mark.parametrize("method", [3, 4, 5])
+@pytest.mark.parametrize("alpha", [0, 0.7])
+def test_zero_means_use_exact_count_limit(method, alpha):
+    def nll(y, mu):
+        return sp.subepidemicNegativeBinomialNLL(y, mu, alpha, 1.4, method)
+
+    assert nll([0, 0], [0, 0]) == 0
+    assert nll([0, 1, 0, 0], [0, 2, 7, 0]) == nll([1, 0], [2, 7])
+    assert nll([0, 1], [1, 0]) == math.inf
+    assert nll([0], [-1e-12]) == math.inf
+
+
 def test_row_and_column_inputs_and_large_counts():
     a = sp.subepidemicNegativeBinomialNLL(Y.reshape(-1, 1), MU.reshape(1, -1), 0.7, 1, 3)
     assert a == sp.subepidemicNegativeBinomialNLL(Y, MU, 0.7, 1, 3)
@@ -119,6 +131,25 @@ def test_objective_marks_invalid_vectors_with_the_penalty():
 def test_objective_rejects_an_identically_zero_trajectory():
     v, detail = sp.subepidemicObjective([0.0, 1, 1, 100, 0, 0], context(0, I0=0.0))
     assert v == 1e10 and not detail.success and "identically zero" in detail.message
+
+
+@pytest.mark.parametrize("method", [0, 1, 3, 4, 5, 6])
+def test_zero_plateau_and_all_zero_response(method):
+    # With shape a=0, the generalized Richards trajectory is constant.
+    z = [0.2, 0.8, 0, 100, 0.5, 1.4]
+    y = np.zeros_like(T)
+    y[0] = 3
+    v, detail = sp.subepidemicObjective(z, context(method, ydata=y, flag1=2))
+    assert detail.success and np.array_equal(detail.curve, y)
+    assert v == pytest.approx(3 - 3 * np.log(3) if method == 1 else 0)
+    y[-1] = 4
+    v, detail = sp.subepidemicObjective(z, context(method, ydata=y, flag1=2))
+    if method in (0, 6):
+        assert detail.success and v == (16 if method == 0 else 4)
+    else:
+        assert not detail.success and v == 1e10
+    v, detail = sp.subepidemicObjective(z, context(method, ydata=np.zeros_like(T), I0=0.0, flag1=3))
+    assert detail.success and v == 0 and np.all(detail.curve == 0)
 
 
 def test_a_valid_poor_fit_is_not_penalized():

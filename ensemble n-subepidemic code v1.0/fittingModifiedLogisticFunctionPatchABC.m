@@ -63,9 +63,8 @@ end
 % parameters are optimized, each mapped to [0,1] (r, K and alpha on a log
 % scale), the objective is minimized in log-likelihood units, every local
 % minimum is evaluated again before it is accepted, and each fit returns
-% diagnostics (start agreement, gradient, polish). Bounds and seeds are the
-% legacy ones unless options_fit_settings.m changes them
-% (subepidemicSearchSpace.m). The ODE tolerance is set in
+% diagnostics (start agreement, gradient, polish). subepidemicSearchSpace.m
+% sets bounds and seeds for the candidate. The ODE tolerance is set in
 % subepidemicOdeOptions.m. RMSES, PS and thresholdDiagnostics keep their
 % layout; fitDiagnostics and candidateFitInfo are new and are saved with them.
 % The globals LBe and UBe above are kept for old scripts and are no longer
@@ -212,7 +211,7 @@ for npatches2=[npatchess]
     % would be infinite or, worse, lowered by a negative small-sample term.
     % Fit revision m3: the first point is fixed at the first observation and
     % does not count, so length(ydata)-1 points carry information.
-    [LB,UB,isLog,z0]=subepidemicSearchSpace(nCandidate,data,flag1,method1,fitSettings);
+    [LB,UB,isLog,z0]=subepidemicSearchSpace(nCandidate,data,flag1,method1,fitSettings,onset_fixed);
     freeMask=UB>LB;
     kCandidate=get_nparams(method1,dist1,nCandidate,flag1,1,onset_fixed,freeMask);
     if length(ydata)-1<=kCandidate+1

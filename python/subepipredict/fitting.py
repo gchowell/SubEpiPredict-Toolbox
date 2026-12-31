@@ -829,7 +829,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         # would be infinite or, worse, lowered by a negative small-sample term.
         # Fit revision m3: the first point is fixed at the first observation and
         # does not count, so ydata.size - 1 points carry information.
-        LB, UB, isLog, z0 = subepidemicSearchSpace(nCandidate, data, flag1, method1, fitSettings)
+        LB, UB, isLog, z0 = subepidemicSearchSpace(nCandidate, data, flag1, method1, fitSettings, onset_fixed)
         freeMask = UB > LB
         kCandidate = get_nparams(method1, dist1, nCandidate, flag1, 1, onset_fixed, freeMask)
         if ydata.size - 1 <= kCandidate + 1:
@@ -870,7 +870,7 @@ def fittingModifiedLogisticFunctionPatchABC(
         # <================================================================================================>
         # <=========================== Search space, seed and start points ===============================>
         # <================================================================================================>
-        # Legacy bounds and seed unless the fit settings override them.
+        # Bounds and seed for this onset mode and candidate size.
         expectedDimension = 4 * nCandidate + 2
 
         # Start points ONCE per nCandidate, reused for every onset threshold:
@@ -1192,7 +1192,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     odeOptions = subepidemicOdeOptions()
 
     # Same bounds and coordinate scales as the screen used for this candidate.
-    LB, UB, isLog, _ = subepidemicSearchSpace(npatches, data, flag1, method1, fitSettings)
+    LB, UB, isLog, _ = subepidemicSearchSpace(npatches, data, flag1, method1, fitSettings, onset_fixed)
     freeMask = UB > LB
     numparams = get_nparams(method1, dist1, npatches, flag1, 1, onset_fixed, freeMask)
 

@@ -4,6 +4,13 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m8 — unreleased (fit revision m8)
+
+- Refit previously saved models. Flags 0–2 default to a lower rate limit of 0.0001. For flags 1–5, each capacity must exceed its own initial state. The default upper bound is the smaller of one billion and 1,000 times the larger of one and the sum of absolute calibration counts.
+- Set `U.legacyBounds = true` in MATLAB's options_fit_settings.m or pass `fit_settings={"legacyBounds": True}` in Python for the previous nominal bounds. The structural lower limit on each capacity still applies. Explicit overrides remain available within the feasible range.
+- Preserve exact zero incidence for residuals and count likelihoods. Only small numerical declines are removed from cumulative trajectories. Larger drops invalidate the trajectory. Both changes also apply during bootstrap refitting and forecasting.
+- Added [single-component comparisons with GrowthPredict](docs/single-growth-validation.md) in MATLAB, Octave and Python. The MATLAB benchmark compares parameter estimates, bootstrap intervals and four-week forecasts on three shared time series.
+
 ## 2.3.0 — 2026-12-23 (fit revision m7)
 
 - Increased the default `refineMaxRounds` from 5 to 10 in MATLAB and Python. Adaptive refinement still requires `adaptiveThreshold=true`. Existing explicit round limits take precedence.

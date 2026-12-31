@@ -26,16 +26,13 @@ end
 if ~(isnumeric(ydata) && isreal(ydata) && isvector(ydata) && ~isempty(ydata) && all(isfinite(ydata(:))))
     error('SubEpiPredict:AICcAdjustment','ydata must be a nonempty finite real vector.');
 end
-if ~(isnumeric(firstFitted) && isreal(firstFitted) && isscalar(firstFitted) && isfinite(firstFitted))
-    error('SubEpiPredict:AICcAdjustment','firstFitted must be one finite real number.');
+if ~(isnumeric(firstFitted) && isreal(firstFitted) && isscalar(firstFitted) && isfinite(firstFitted) && firstFitted>=0)
+    error('SubEpiPredict:AICcAdjustment','firstFitted must be finite and nonnegative.');
 end
 
 y=double(full(ydata(:)));
 y1=y(1);
 f1=double(full(firstFitted));
-if f1==0
-    f1=0.001; % the objective's own replacement of a zero fitted value
-end
 
 logFactorialTerm=0;
 if any(method1==[1 3 4 5])
@@ -48,7 +45,13 @@ switch method1
     case 6
         firstPointTerm=abs(y1-f1);
     case 1
-        firstPointTerm=-(y1*log(f1)-f1);
+        if y1==0
+            firstPointTerm=f1; % includes y1=f1=0
+        elseif f1==0 || y1<0
+            error('SubEpiPredict:AICcAdjustment','Invalid first Poisson count or zero mean for a positive count.');
+        else
+            firstPointTerm=f1-y1*log(f1);
+        end
     otherwise
         firstPointTerm=0; % the NB objective already starts at row 2
 end
