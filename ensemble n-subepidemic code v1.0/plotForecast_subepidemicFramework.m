@@ -2,7 +2,7 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
+function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, scoresAtLeadOut]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
 
 % Revision 2026-11-16: both outputs always have a value. Before, performanceEns
 % was never assigned (the ensemble table is built as performanceEnsF), so a
@@ -16,6 +16,9 @@ performanceEns=[];
 % ranked k, 100+k = Ensemble(k)), horizon, MAE, MSE, coverage of the 95% PI,
 % WIS, WIS relative to the baseline. Used by subepidemicRollingForecast.m.
 scoresByHorizonOut=[];
+% Fifth output follows the row order of the fourth output.
+% Columns are WIS and 95% coverage (%) at the individual lead.
+scoresAtLeadOut=zeros(0,2);
 
 % generate short-term forecasts using best fitting models and derive ensemble model
 
@@ -993,6 +996,7 @@ if getperformance
 
         % fourth output of the function: the table just written
         scoresByHorizonOut=[scoresByHorizon relativeWIS];
+        scoresAtLeadOut=[wisAtLead coverage];
 
         % third output of the function: the baseline at the full horizon
         performanceBaseline=[MAEFS_base(end,2) MSEFS_base(end,2) PIFS_base(end,2) WISFS_base(end,2)];

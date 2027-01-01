@@ -6,6 +6,7 @@ The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISIO
 
 ## 2.3.0+m11 — unreleased (fit revision m11)
 
+- Rolling evaluation now retains observed targets after an earlier missing outcome. The score table appends direct WIS and coverage, and the summary appends counts for WIS, paired relative WIS and coverage at each lead. The fit revision is unchanged by this correction.
 - Refit saved models. With `method1=0` and `dist1=2`, each rank uses Pearson dispersion around its fitted incidence curve for bootstrap and forecast noise. Set `dispersionMethod` to `legacy` to reproduce the old rolling estimate.
 - Ranked and ensemble MAE, MSE and RMSE use the issued nonnegative predictive median. Trajectory files keep the model median and append `predictive_mean`. Recompute forecasts before comparing point scores.
 - A missing verification outcome makes running 95% coverage unavailable from that lead onward. Later observations can still be scored individually.

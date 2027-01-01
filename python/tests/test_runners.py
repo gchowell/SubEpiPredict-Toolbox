@@ -545,7 +545,8 @@ def test_rolling_forecast_scores_dates_and_reuses_fits(tmp_path, capsys):
     written = np.loadtxt(os.path.join(inp, "cumulative-daily-coronavirus-deaths-USA-04-21-2020.txt"))
     assert written.shape == (55, 52)
     # scores: 3 dates x (baseline + ranked 1) x 3 horizons
-    assert R.scores.shape == (18, 8) and R.summary.shape == (6, 13)
+    assert R.scores.shape == (18, 10) and R.summary.shape == (6, 16)
+    np.testing.assert_array_equal(R.summary[:, 13:], 3)
     assert np.all(R.summary[:, 2] == 3) and sorted(set(R.summary[:, 0].tolist())) == [0, 1]
     one = R.scores[(R.scores[:, 1] == 1)]
     assert np.allclose(one[:, 7], R.scores[R.scores[:, 1] == 0][:, 6])  # WIS of the baseline next to every row
@@ -554,7 +555,7 @@ def test_rolling_forecast_scores_dates_and_reuses_fits(tmp_path, capsys):
         "rolling-forecast-scores-onsetfixed-0-flag1-3-method-0-dist-0-horizon-3-weight_type--1-daily-coronavirus-deaths"
         "-USA-area-52-04-20-2020-to-04-27-2020.csv")  # fmt: skip
     names_, table = readtable(R.scoresFile)
-    assert names_[:5] == ["year", "month", "day", "model", "horizon"] and table.shape == (18, 10)
+    assert names_[:5] == ["year", "month", "day", "model", "horizon"] and table.shape == (18, 12)
     assert np.allclose(readtable(R.summaryFile)[1], R.summary, equal_nan=True)
     assert len(files(out, "rolling-log-*.txt")) == 3 and "Rolling forecasts: 3 of 3 date(s) scored" in text
     assert "ratio of means" in text and "Only 3 date(s)" in text
