@@ -87,7 +87,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: >-
           octave-cli --quiet --no-init-file --no-history --eval
-          "testAnnualOrigins(); testFitReaders(); testParameterConstraints(); testRunExports(); testSARSForecastDates();"
+          "testAnnualOrigins(); testFitReaders(); testParameterConstraints(); testRunExports(); testSARSForecastDates(); testExamplePresets();"
 
   matlab:
     runs-on: ubuntu-22.04
@@ -158,3 +158,4 @@ jobs:
             testPointForecastMedians();
             testSARSForecastDates();
             testExampleSnapshots();
+            testExamplePresets();
