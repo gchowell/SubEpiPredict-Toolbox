@@ -13,6 +13,7 @@ import numpy as np
 
 from .weight_rules import ensemble_weight_rule, write_ensemble_weights
 
+from ._fit_records import verified_fit
 from .doubling import getDoublingTimeCurve
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .figures import (
@@ -286,6 +287,7 @@ def getensemblesubepidemicmodels(
     caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1, forecastingperiod,
     getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
     input_dir="./input", output_dir="./output", return_point_median=False, verified_observations=None,
+    _expected_run_id=None,
 ):  # fmt: skip
     """Ensemble forecast of the top-ranked models ``topmodels1`` and its scores.
 
@@ -317,6 +319,8 @@ def getensemblesubepidemicmodels(
            num2str(method1), num2str(dist1), num2str(calibrationperiod1))
     )  # fmt: skip
     abc = load_mat(os.path.join(output_dir, abcName))
+    if not abc.get("fitRunId") or (_expected_run_id is not None and abc.fitRunId != _expected_run_id):
+        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Missing or mismatched ranking ID. Refit first.")
     RMSES = np.asarray(abc.RMSES, dtype=float).reshape(-1, 3)
     data1 = np.asarray(abc.data1, dtype=float).reshape(-1, 2)
     timevect = data1[:, 0]
@@ -346,6 +350,8 @@ def getensemblesubepidemicmodels(
                num2str(rank1))
         )  # fmt: skip
         F = load_mat(os.path.join(output_dir, forecastName))
+        if F.get("fitRunId") != abc.fitRunId or scalar(F.rank1) != rank1:
+            raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Ensemble files came from different fits.")
         curvesforecasts1 = np.asarray(F.curvesforecasts1, dtype=float)
         curvesforecasts2 = np.asarray(F.curvesforecasts2, dtype=float)
         timevect2 = vector(F.timevect2)
@@ -526,6 +532,7 @@ def plotForecast_subepidemicFramework(
     verbose=True,
     *,
     include_lead_scores=False,
+    _expected_run_id=None,
 ):
     """Forecast with the ranked models and their ensembles, and score the forecasts.
 
@@ -612,9 +619,16 @@ def plotForecast_subepidemicFramework(
     # A fresh list of warnings for this run.
     subepidemicWarningLog("start")
 
-    # The options can ask for more top models than the fit saved; the ranks
-    # that exist are processed.
-    topmodels1 = subepidemicAvailableTopModels(topmodels1, names)
+    # Verify all saved ranks before writing even the first forecast. A
+    # previous run may have left extra ranks above this fit's actual count.
+    committed = verified_fit(names, opts, input_dir, expected_run=_expected_run_id)
+    if len(topmodels1) > committed.count:
+        subepidemicWarning(
+            "SubEpiPredict:TopModelsCapped",
+            "The options ask for %d top-ranked models, but the completed fit has %d.",
+            len(topmodels1), committed.count,
+        )
+        topmodels1 = topmodels1[:committed.count]
 
     # Random seed (setting rngSeed): the forecast noise repeats from run to run.
     subepidemicSeed("plotForecast_subepidemicFramework", fitSettings, verbose=verbose)
@@ -655,6 +669,8 @@ def plotForecast_subepidemicFramework(
     for cc1, rankx in enumerate(topmodels1, start=1):
 
         S = load_ranked(names, rankx)
+        if S.get("fitRunId") != committed.runId or scalar(S.rank1) != rankx:
+            raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Rank changed during forecasting.")
         if method1 == 0 and dist1 == 2 and "dispersion" not in (S.get("bootstrapDiagnostics") or {}):
             subepidemicWarning(
                 "SubEpiPredict:LegacyDispersion",
@@ -792,7 +808,8 @@ def plotForecast_subepidemicFramework(
             names.forecast_mat(forecastingperiod, rankx),
             dict(curvesforecasts1=curvesforecasts1, curvesforecasts2=curvesforecasts2, datevecfirst1=datevecfirst1,
                  datevecend1=datevecend1, timevect2=timevect2, timelags=timelags, cadtemporal=cadtemporal,
-                 nSimulationsSkipped=nSimulationsSkipped, nForecastCurves=nForecastCurves),
+                 nSimulationsSkipped=nSimulationsSkipped, nForecastCurves=nForecastCurves,
+                 fitRunId=committed.runId, rank1=rankx),
         )  # fmt: skip
 
         # <=========================================================================================>
@@ -859,7 +876,7 @@ def plotForecast_subepidemicFramework(
                 cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1,
                 list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, None,
                 printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir, return_point_median=True,
-                verified_observations=data2,
+                verified_observations=data2, _expected_run_id=committed.runId,
             )  # fmt: skip
 
             key = [100 + rankx, outbreakx, dates[nfit - 1]]

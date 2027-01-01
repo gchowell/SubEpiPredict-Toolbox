@@ -32,7 +32,8 @@ from .utils import rng as _seed_rng
 # m9: apply the calibration smoothing rule to each bootstrap refit
 # m10: free-coordinate starts and indexed streams for fitting and forecasts
 # m11: empirical dispersion estimated from each ranked fit
-FIT_REVISION = "m11"
+# m12: targeted multistart, threshold refinement and independent verification
+FIT_REVISION = "m12"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,
@@ -54,7 +55,9 @@ _DEFAULTS = dict(
     PIIscale=None,
     evidenceRatioLimit=100,
     firstThresholdStartFactor=3,
-    adaptiveThreshold=False,
+    adaptiveMultiStart=True,
+    enhancedStarts=60,
+    adaptiveThreshold=True,
     plotThresholdSensitivity=False,
     refineMaxRounds=10,
     refineMaxMinima=3,
@@ -95,7 +98,9 @@ def options_fit_settings():
         U['baselineWindow'] = 14
         U['evidenceRatioLimit'] = 1000
         U['firstThresholdStartFactor'] = 1
-        U['adaptiveThreshold'] = True  # see docs/adaptive-threshold.md
+        U['enhancedStarts'] = 30  # number of fresh random starts per additional search
+        U['adaptiveMultiStart'] = False  # disable both this and adaptiveThreshold for the m11 grid
+        U['adaptiveThreshold'] = False
         U['plotThresholdSensitivity'] = True  # also export the two-panel PNG
         U['notIdentifiedRatio'] = 0.8
     """
@@ -163,7 +168,11 @@ def subepidemicFitSettings(overrides=None):
     SCREEN AND BOOTSTRAP
       ``continuationStart``  True; ``bootstrapStarts``  1;
       ``firstThresholdStartFactor``  3.
-      ``adaptiveThreshold``  False. Enable a local search after the original
+      ``adaptiveMultiStart``  True. Refit selected grid candidates and
+          independently verify the final winner. Set this and
+          ``adaptiveThreshold`` to False for the m11 grid search.
+      ``enhancedStarts``  60 fresh Latin-hypercube starts per extra fit.
+      ``adaptiveThreshold``  True. Enable a local search after the
           grid for asynchronous fits with two or more components.
       ``refineMaxMinima``  3 per component count.
       ``refineMaxRounds``  10 per minimum, up to two probes per round.
@@ -207,7 +216,7 @@ def subepidemicFitSettings(overrides=None):
     if not isinstance(S.dispersionMethod, str) or S.dispersionMethod not in ("pearson", "legacy"):
         raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting dispersionMethod must be 'pearson' or 'legacy'.")
     for name in ("legacyBounds", "logScaleR", "logScaleK", "logScaleAlpha", "countLikelihoodOnRawData", "useParallel", "polish",
-                 "continuationStart", "rBoundsByKernel", "adaptiveThreshold", "plotThresholdSensitivity"):  # fmt: skip
+                 "continuationStart", "rBoundsByKernel", "adaptiveMultiStart", "adaptiveThreshold", "plotThresholdSensitivity"):  # fmt: skip
         v = S[name]
         if not ((isinstance(v, (bool, np.bool_)) or _is_number(v)) and (v == 0 or v == 1)):
             raise SubEpiPredictError("SubEpiPredict:FitSettings", "Setting %s must be true or false." % name)
@@ -236,7 +245,7 @@ def subepidemicFitSettings(overrides=None):
         )
     S.rRateBounds = (float(rb[0]), float(rb[1]))
     for name, minimum in (("fitMaxAttempts", 1), ("bootstrapStarts", 0),
-                          ("refineMaxRounds", 1), ("refineMaxMinima", 1)):
+                          ("enhancedStarts", 1), ("refineMaxRounds", 1), ("refineMaxMinima", 1)):
         v = S[name]
         if not (_is_number(v) and math.isfinite(v) and v == int(v) and v >= minimum):
             raise SubEpiPredictError(

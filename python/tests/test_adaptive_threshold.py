@@ -1,4 +1,4 @@
-"""Regression and acceptance tests for adaptive onset thresholds (fit revision m7)."""
+"""Regression tests for adaptive multistart and onset threshold refinement."""
 from pathlib import Path
 
 import numpy as np
@@ -17,15 +17,19 @@ FIXED = dict(rLB=2, rUB=2, pLB=0, pUB=0)
 
 def screen(settings=None, y=Y, n=2, synchronous=0, folder=None, seed=1):
     t = np.arange(len(y))
+    # Hold the optimization budget fixed when comparing a grid to its refinement.
+    baseline = dict(adaptiveThreshold=False, adaptiveMultiStart=False, **FIXED)
     return sp.fittingModifiedLogisticFunctionPatchABC(
         "verification.txt", np.c_[t, y], 1, t + 1, 5, 0, 2, method1=1, dist1=1,
         npatches_fixed=n, onset_fixed=synchronous, smoothfactor1=1, calibrationperiod1=len(y),
-        fit_settings={**FIXED, **(settings or {})}, output_dir=str(folder), save=folder is not None,
+        fit_settings={**baseline, **(settings or {})}, output_dir=str(folder), save=folder is not None,
         plot=False, verbose=False, rng=seed,
     )
 
 
 @pytest.mark.parametrize("key,bad", [
+    ("adaptiveMultiStart", 2), ("adaptiveMultiStart", "false"), ("enhancedStarts", 0),
+    ("enhancedStarts", 0.5), ("enhancedStarts", True), ("enhancedStarts", np.inf),
     ("plotThresholdSensitivity", 2), ("adaptiveThreshold", 2), ("adaptiveThreshold", "on"), ("refineMaxMinima", 0),
     ("refineMaxMinima", 2.5), ("refineMaxRounds", -1), ("refineMaxRounds", float("inf")),
     ("refineMaxRounds", True), ("refineOnsetTol", -0.01), ("refineAICcTol", np.nan),
@@ -38,10 +42,12 @@ def test_invalid_settings(key, bad):
 
 def test_refinement_options_invalidate_cache():
     default = sp.subepidemicFitSettings()
-    assert not default.adaptiveThreshold and not default.plotThresholdSensitivity
+    assert default.adaptiveThreshold and not default.plotThresholdSensitivity
+    assert default.adaptiveMultiStart and default.enhancedStarts == 60
     assert default.refineMaxRounds == 10
     base = sp.subepidemicFitSignature()
-    for key, value in dict(adaptiveThreshold=True, refineMaxRounds=1, refineMaxMinima=1,
+    for key, value in dict(adaptiveThreshold=False, adaptiveMultiStart=False, enhancedStarts=10,
+                           refineMaxRounds=1, refineMaxMinima=1,
                            refineAICcTol=0, refineOnsetTol=0).items():
         same, differences = sp.subepidemicFitSignature(base, settings={key: value}, compare=True)
         assert not same and differences == [key]
@@ -101,6 +107,7 @@ def test_original_screen_and_analytic_trajectory(tmp_path):
     plain, _, *_, original = screen(folder=tmp_path / "plain")
     assert not list((tmp_path / "plain").glob("*.csv"))
     assert original.refinementProfile.size == 0
+    assert original.multiStartDiagnostics.shape == (0, 11)
     cfg = dict(adaptiveThreshold=True, refineMaxRounds=8, refineOnsetTol=0.01)
     ranked, params, n, threshold, p, diag = screen(cfg, folder=tmp_path / "adaptive")
     np.testing.assert_array_equal(diag.coarseRMSES, plain)
@@ -163,10 +170,15 @@ def test_independent_budgets_per_component_count_and_preserved_rng():
 
 @pytest.mark.slow
 def test_optimized_fit_flows_to_conditional_bootstrap():
-    cfg = dict(adaptiveThreshold=True, refineMaxMinima=1, refineMaxRounds=5,
+    cfg = dict(adaptiveMultiStart=True, enhancedStarts=3, adaptiveThreshold=True,
+               refineMaxMinima=1, refineMaxRounds=5,
                rLB=[2., 1.5], rUB=[2., 2.5], pLB=0, pUB=0)
     ranked, params, n, q, p, diag = screen(cfg)
     assert n == 2 and ranked[0, 2] < diag.coarseRMSES[0, 2]
+    verification = diag.multiStartDiagnostics[-1]
+    assert verification[0] == 2 and verification[-1] == 1
+    np.testing.assert_equal(verification[1:3], [n, q])
+    assert min(verification[3:5]) == ranked[0, 2]
     assert abs(p[1] - 1.9973586) < 1e-4 and q == pytest.approx(7.95625)
     t = np.arange(len(Y))
     boot = sp.fittingModifiedLogisticFunctionPatchMultiple(
@@ -233,3 +245,69 @@ def test_refinement_flows_to_saved_ranks_and_ensemble_weights(tmp_path):
     relative = np.exp(-.5 * (fit.RMSES[:2, 2] - fit.RMSES[0, 2]))
     np.testing.assert_allclose([float(w["weight"]) for w in weights], relative/relative.sum())
     np.testing.assert_allclose([float(w["aicc"]) for w in weights], fit.RMSES[:2, 2])
+
+
+def test_adaptive_shortlist_matches_two_peak_matlab_fixture(tmp_path):
+    # Zero, the first delayed onset and a local minimum all lie outside
+    # the six-unit band. The remaining candidates inside the band also enter.
+    y = np.array([1., 0, 0, 0, 5, 5, 0, 0, 0] + [4.] * 8)
+    ranks, _, _, _, _, s = screen(dict(adaptiveMultiStart=True, enhancedStarts=3), y=y, folder=tmp_path)
+    d = s.multiStartDiagnostics
+    assert s.refinementProfile.size == 0
+    np.testing.assert_array_equal(ranks, s.coarseRMSES)
+    assert np.all(d[:-1, 0] == 1) and np.all(np.isnan(d[:-1, -1]))
+    assert d[-1, 0] == 2 and d[-1, -1] == 1
+    assert np.all(d[:, 7] == d[:, 1]) and np.all(d[:, 8] == 1)
+    assert np.all(d[:, 9] == 0)
+    expected = {(1, 0), (2, 0), (2, 3.625), (2, 6.25)}
+    expected.update(map(tuple, ranks[ranks[:, 2] <= ranks[0, 2] + 6, :2]))
+    assert len(d) == len(expected) + 1
+    assert set(map(tuple, d[:-1, 1:3])) == expected
+    np.testing.assert_array_equal(d[-1, 1:4], ranks[0])
+    np.testing.assert_array_equal(loadmat(s.file)["multiStartDiagnostics"], d)
+
+
+@pytest.mark.parametrize("outcome", ["better", "worse", "failed", "partial", "tie", "onset"])
+def test_fresh_starts_and_verification_keep_best_valid_fit(monkeypatch, outcome):
+    # Control the optimizer endpoints, scoring each through the real Poisson
+    # objective. These three calls are the grid, enhancement and verification.
+    from subepipredict import fitting
+    batches = []
+
+    def solve(ctx, z0, lb, ub, scale, starts, count, settings, rng):
+        batches.append(starts.copy())
+        check = len(batches) == 3
+        rate = 1.0 if len(batches) == 1 else 2.0
+        if check:
+            rate = {"better": 3., "worse": 1., "failed": 3., "partial": 3.}.get(outcome, 2.)
+        p = z0.copy()
+        p[0] = rate
+        obj, detail = sp.subepidemicObjective(p, ctx)
+        assert detail.success
+        info = sp.Struct(success=not (check and outcome == "failed"),
+                         nActive=0 if check and outcome == "partial" else 1,
+                         lastOnset=1. if check and outcome == "onset" else 0.,
+                         exitflag=1, startAgreement=0., gradientInfNorm=0.,
+                         polish=sp.Struct(run=False, improved=False),
+                         nLocalRuns=len(starts), nConvergedRuns=1, atLowerBound=[], atUpperBound=[])
+        return p, obj, info
+
+    monkeypatch.setattr(fitting, "fitSubepidemicModel", solve)
+    cfg = dict(adaptiveMultiStart=True, enhancedStarts=4, rLB=0.5, rUB=4.)
+    if outcome == "tie":
+        result = screen(cfg, n=1)
+    else:
+        with pytest.warns(sp.SubEpiPredictWarning, match="UnstableOptimization"):
+            result = screen(cfg, n=1)
+    ranks, params, _, _, p, s = result
+    a, b = s.multiStartDiagnostics
+    assert len(batches) == 3 and len(batches[1]) == len(batches[2]) == 5
+    np.testing.assert_array_equal(batches[1][-1], batches[2][-1])  # deterministic seed
+    assert not np.array_equal(batches[1][:-1], batches[2][:-1])
+    assert a[9] == 1 and a[4] == b[3] and a[3] == s.coarseRMSES[0, 2]
+    assert b[8] == (outcome not in ("failed", "partial"))
+    assert b[9] == (outcome == "better") and b[10] == (outcome == "tie")
+    assert p[0] == (3. if outcome == "better" else 2.)
+    np.testing.assert_array_equal(p, params[0])
+    assert ranks[0, 2] == (b[4] if b[9] else b[3])
+    np.testing.assert_allclose(ranks[:, 2], s.rankingComponents.sum(1))

@@ -2,7 +2,12 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [RMSES,PS,npatches,onset_thr,P]=fittingModifiedLogisticFunctionPatchABC(datafilename1,data1,DT,epidemic_period,M,flagX,numstartpoints,doPlot)
+function [RMSES,PS,npatches,onset_thr,P]=fittingModifiedLogisticFunctionPatchABC(datafilename1,data1,DT,epidemic_period,M,flagX,numstartpoints,doPlot,fitRunId,calibrationFingerprint)
+% The fit driver also passes its run ID and calibration fingerprint so the
+% saved ABC workspace can be verified with the ranked files. Standalone
+% screens do not publish a completed fit.
+if nargin<9, fitRunId=''; end %#ok<NASGU>
+if nargin<10, calibrationFingerprint=[]; end %#ok<NASGU>
 % To run the screen headlessly, pass false as the eighth argument.
 if nargin<8, doPlot=~exist('OCTAVE_VERSION','builtin'); end
 
@@ -249,7 +254,7 @@ for npatches2=[npatchess]
         end
         % A flat cumulative series can also repeat a nonzero threshold
         % (e.g. n>=3 and I0>1). A profile point may own only one slot.
-        if fitSettings.adaptiveThreshold
+        if fitSettings.adaptiveThreshold || fitSettings.adaptiveMultiStart
             onset_thrs=unique(onset_thrs,'stable');
         end
     end
@@ -394,15 +399,16 @@ RMSES=RMSES(1:count1-1,:);
 
 PS=PS(1:count1-1,:);
 
-% The original diagnostics stay in coarse search order. Probe only after
-% the complete screen so refinement cannot perturb subsequent coarse fits.
+% Freeze the original screen. New random starts precede threshold refinement,
+% and the independent comparison uses the winner at its final threshold.
 rankingComponents=rankingComponents(1:count1-1,:);
 refineContext=struct('timevect',timevect,'ydata',ydata,'I0',I0, ...
     'onset_fixed',onset_fixed,'flag1',flag1,'method1',method1, ...
     'odeOptions',odeOptions,'dist1',dist1,'data',data,'upper',cumcurve1(end));
 [RMSES,PS,rankingComponents,coarseRMSES,refinementProfile, ...
-    refinementProfileColumns,refinementSummary,refinementSummaryColumns]= ...
-    subepidemicRefineThresholds(RMSES,PS,rankingComponents, ...
+    refinementProfileColumns,refinementSummary,refinementSummaryColumns, ...
+    multiStartDiagnostics,multiStartDiagnosticsColumns]= ...
+    adaptiveSearch(RMSES,PS,rankingComponents, ...
     thresholdDiagnostics,refineContext,fitSettings);
 if ~isempty(refinementSummary)
     fprintf('Adaptive search: minima %d, probes %d, replacements %d.\n', ...
@@ -410,7 +416,8 @@ if ~isempty(refinementSummary)
         sum(refinementSummary(:,5)<refinementSummary(:,4)));
 end
 clear refineContext
-refinementSettings=struct('adaptiveThreshold',fitSettings.adaptiveThreshold, ...
+refinementSettings=struct('adaptiveMultiStart',fitSettings.adaptiveMultiStart, ...
+    'enhancedStarts',fitSettings.enhancedStarts,'adaptiveThreshold',fitSettings.adaptiveThreshold, ...
     'refineMaxRounds',fitSettings.refineMaxRounds,'refineMaxMinima',fitSettings.refineMaxMinima, ...
     'refineAICcTol',fitSettings.refineAICcTol,'refineOnsetTol',fitSettings.refineOnsetTol);
 
@@ -571,3 +578,107 @@ end
 
 % The PNG is a separate opt-in export, including for headless screens.
 subepidemicWriteSensitivity(abcMatFile,refinementProfile,fitSettings.plotThresholdSensitivity);
+end
+
+function [ranks,params,parts,coarse,profile,profileCols,summary,summaryCols,logRows,logCols]= ...
+    adaptiveSearch(ranks,params,parts,trials,ctx,settings)
+% Stage 1 enhances grid candidates. Stage 2 verifies just the final winner.
+% The threshold profile describes the intermediate refinement stage only.
+logCols={'stage','nCandidate','onset_thr','beforeAICc','trialAICc', ...
+    'beforeOnset','trialOnset','nActive','valid','improved','stable'};
+logRows=zeros(0,numel(logCols));
+if settings.adaptiveMultiStart
+    % Continue from the end of the coarse stream for both independent batches.
+    % Restore the seeded caller's stream even if a trial raises an error.
+    if ~isempty(settings.rngSeed)
+        savedState=rng;
+        guard=onCleanup(@() rng(savedState)); %#ok<NASGU>
+    end
+    coarse=sortrows(full(ranks),[3 1]);
+    rows=enhancementRows(full(ranks),trials);
+    [ranks,params,parts,logRows]=newStarts(ranks,params,parts,rows,1,ctx,settings);
+end
+
+[ranks,params,parts,grid,profile,profileCols,summary,summaryCols]= ...
+    subepidemicRefineThresholds(ranks,params,parts,trials,ctx,settings);
+if ~settings.adaptiveMultiStart
+    coarse=grid;
+    return
+end
+
+% Break ties exactly as in the final ranking. Since only an improvement
+% can replace this row, the verified candidate remains the winner.
+[~,order]=sortrows(full(ranks),[3 1]);
+[ranks,params,parts,check]=newStarts(ranks,params,parts,order(1),2,ctx,settings);
+logRows=[logRows;check];
+if ~check(end)
+    subepidemicWarning('SubEpiPredict:UnstableOptimization', ...
+        ['Independent search for n=%g, threshold %g did not confirm the winning fit. ' ...
+         'AICc %g vs %g, last onset %g vs %g. The best valid fit was retained.'], ...
+        check(2),check(3),check(4),check(5),check(6),check(7));
+end
+end
+
+function rows=enhancementRows(ranks,trials)
+% The retained grid is in search order. Reinsert failed/partly active fits
+% as infinite scores so a missing neighbor still bounds a local minimum.
+retained=trials(:,4)==1;
+scores=inf(size(retained));
+scores(retained)=ranks(:,3);
+selected=retained & (trials(:,2)==0 | scores<=min(ranks(:,3))+6);
+for n=unique(ranks(ranks(:,1)>1,1)).'
+    grid=find(trials(:,1)==n);
+    firstDelayed=find(retained(grid) & trials(grid,2)>0,1);
+    if ~isempty(firstDelayed), selected(grid(firstDelayed))=true; end
+    s=scores(grid);
+    padded=[Inf;s;Inf];
+    minima=isfinite(s) & s<padded(1:end-2) & s<=padded(3:end);
+    selected(grid(minima))=true;
+end
+rows=find(selected(retained));
+end
+
+function [ranks,params,parts,logRows]=newStarts(ranks,params,parts,rows,stage,ctx,settings)
+% One fresh batch per selected row. Neither stage seeds the search with
+% the incumbent, so a warm start cannot count as independent confirmation.
+settings.fitMaxAttempts=1;
+adjust=subepidemicAICcAdjustment(ctx.method1,ctx.ydata,ctx.I0);
+onsetTol=0.5*median(diff(ctx.timevect));
+logRows=nan(numel(rows),11);
+for j=1:numel(rows)
+    i=rows(j);
+    n=full(ranks(i,1));
+    ctx.npatches=n;
+    ctx.onset_thr=full(ranks(i,2));
+    prior=full(ranks(i,3));
+    [lb,ub,isLog,z0]=subepidemicSearchSpace(n,ctx.data,ctx.flag1,ctx.method1,settings,ctx.onset_fixed);
+    [~,detail]=subepidemicObjective(full(params(i,1:numel(z0))),ctx);
+    if ~detail.success || detail.nActive~=n
+        error('SubEpiPredict:MultiStartParentMismatch', ...
+            'Could not reconstruct the fully active %d-component fit at %g.',n,ctx.onset_thr);
+    end
+    before=max(detail.activation.time);
+    map=subepidemicUnitMap('make',struct('z0',z0,'LB',lb,'UB',ub,'isLog',isLog));
+    starts=subepidemicStartPoints(map,settings.enhancedStarts,0,z0);
+    [p,fval,info]=fitSubepidemicModel(ctx,z0,lb,ub,isLog,starts,settings.enhancedStarts,settings);
+    score=NaN;
+    active=NaN;
+    if info.success, active=info.nActive; end
+    if active==n && isfinite(fval)
+        [score,fitTerm,penalty]=getAICc(ctx.method1,ctx.dist1,n,ctx.flag1,1, ...
+            fval,numel(ctx.ydata),ctx.onset_fixed,adjust,ub>lb);
+    end
+    valid=isfinite(score) && isfinite(info.lastOnset);
+    improved=valid && score<prior;
+    if improved
+        ranks(i,3)=score;
+        params(i,1:numel(z0))=subepidemicOrderLabels(p,n,ctx.onset_fixed,ctx.onset_thr,ctx.I0);
+        parts(i,:)=[fitTerm penalty];
+    end
+    stable=NaN;
+    if stage==2
+        stable=valid && abs(score-prior)<=0.1 && abs(info.lastOnset-before)<=onsetTol;
+    end
+    logRows(j,:)=[stage n ctx.onset_thr prior score before info.lastOnset active valid improved stable];
+end
+end

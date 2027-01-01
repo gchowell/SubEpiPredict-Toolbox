@@ -1,5 +1,5 @@
 function R = check_spatial_wave(mode,B,spRoot,swRoot)
-%CHECK_SPATIAL_WAVE Compare SubEpiPredict m11 with SpatialWavePredict SW-20.
+%CHECK_SPATIAL_WAVE Compare SubEpiPredict m12 with SpatialWavePredict SW-20.
 %   Run from the SubEpiPredict MATLAB code directory in a fresh session.
 %   R = check_spatial_wave('quick',3)   % select simulateSpatialWave.m
 %   R = check_spatial_wave('quick',3,spRoot,swRoot) % batch, no file picker
@@ -41,7 +41,7 @@ guard=onCleanup(@() restore(home,originalPath,state,aux,prior)); %#ok<NASGU>
 spSub='ensemble n-subepidemic code v1.0';
 swSub='spatialWave_subepidemicFramework code';
 spFile='simulateSubepidemic.m'; swFile='simulateSpatialWave.m';
-spInfo={spSub,spFile,'m11','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
+spInfo={spSub,spFile,'m12','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
 swInfo={swSub,swFile,'SW-20','fitSpatialWaveModel.m','testSpatialWaveReproducibility.m'};
 if nargin<3, spRoot=fileparts(mfilename('fullpath')); end
 sp=codeFolder(spRoot,spInfo{:});
@@ -231,7 +231,7 @@ if sw
         'spatialWaveRandomDraw','testSpatialWaveReproducibility','spatialWaveStartPoints', ...
         'spatialWaveBootstrapRefits','spatialWaveErrorStructure','testSW18','testForecastRevisions'};
 else
-    tag='m11';
+    tag='m12';
     core={'subepidemicFitSignature','subepidemicFitSettings','subepidemicFitSeries', ...
         'subepidemicSearchSpace','subepidemicObjective','simulateSubepidemic', ...
         'subepidemicRandomDraw','testSubepidemicReproducibility','subepidemicStartPoints', ...
@@ -249,8 +249,9 @@ if sw
     evalc('testSW18(); testForecastRevisions(); testSpatialWaveReproducibility();');
 else
     sig=subepidemicFitSignature();
-    assert(strcmp(sig.fitRevision,tag),'Expected m11.');
+    assert(strcmp(sig.fitRevision,tag),'Expected m12.');
     S=subepidemicFitSettings();
+    S.adaptiveMultiStart=false; % match the SW-20 search budget in this comparison only
     opt=subepidemicOdeOptions();
     evalc('testBootstrapSmoothing(); testSubepidemicReproducibility();');
 end
@@ -630,7 +631,11 @@ assert(strcmpi(fileparts(which('fittingModifiedLogisticFunctionPatchABC')),folde
 assert(strcmpi(fileparts(which(settings)),work));
 U=struct('rngSeed',1307,'rLB',.54,'rUB',.54,'pLB',.6,'pUB',.6, ...
     'KLB',280,'KUB',280,'useParallel',false,'bootstrapStarts',starts);
-if isWave, U.weekdayAdjustment=false; U.checkPatchLimit=false; end
+if isWave
+    U.weekdayAdjustment=false; U.checkPatchLimit=false;
+else
+    U.adaptiveMultiStart=false; U.adaptiveThreshold=false;
+end
 save('controls.mat','U','-mat');
 npatches_fixed=1; onset_fixed=0; smoothfactor1=7; calibrationperiod1=numel(y);
 data=[(0:numel(y)-1)' y]; rows=1:numel(y);

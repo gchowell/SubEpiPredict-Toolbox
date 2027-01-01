@@ -2,7 +2,10 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function Run_Fit_subepidemicFramework(outbreakx_pass,caddate1_pass)
+function fitStatus = Run_Fit_subepidemicFramework(outbreakx_pass,caddate1_pass)
+% An optional result for each requested area, in input order. A skipped
+% area returns success=false with a reason. Errors still propagate.
+% A successful runId identifies a verified screen and all saved ranks.
 
 % <============================================================================>
 % <=================== Declare global variables ===============================>
@@ -219,7 +222,10 @@ if any(outbreakList>size(dataprov,1))
         'outbreakx = %s, but the data file %s has %d column(s).',mat2str(outbreakList),datafilename1,size(dataprov,1));
 end
 
-for outbreak1=outbreakList
+fitStatus=repmat(struct('area',[],'success',false,'reason','','runId',''),size(outbreakList));
+for areaIndex=1:numel(outbreakList)
+    outbreak1=outbreakList(areaIndex);
+    fitStatus(areaIndex).area=outbreak1;
 
     close all
 
@@ -227,17 +233,23 @@ for outbreak1=outbreakList
 
     topmodelsx=topmodelsRequested;
 
+    datafilename2=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreak1),'-',caddate1,'.txt');
+
+    fitFiles=subepidemicFitRecord('files',datafilename2(1:end-4),npatches_fixed,onset_fixed, ...
+        smoothfactor1,flag1,method1,dist1,calibrationperiod1);
+    fitRunId=subepidemicFitRecord('begin',fitFiles);
+
     % Random seed (setting rngSeed) and generator state, per area, so that an
     % area fitted in a call with several areas equals the same area fitted
     % alone. rngInfo is saved with the results of each ranked model.
     rngInfo=subepidemicSeed(sprintf('Run_Fit_subepidemicFramework, area %d',outbreak1));
 
-    datafilename2=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreak1),'-',caddate1,'.txt');
-
     data=load(strcat('./input/',datafilename1));
     dataprov=data';
 
     data1=dataprov(outbreak1,:)';
+    calibrationFingerprint=subepidemicFitRecord('fingerprint',data1,outbreak1,datevecfirst1, ...
+        DT,cumulative1,calibrationperiod1,datafilename2(1:end-4));
 
     if cumulative1==1
 
@@ -268,9 +280,12 @@ for outbreak1=outbreakList
     
     index1=find(data1>0);
     
-    data1=data1(index1(1):end,1);
-    
-    timelags=index1(1)-1;
+    if isempty(index1)
+        data1=zeros(0,1);
+    else
+        data1=data1(index1(1):end,1);
+        timelags=index1(1)-1;
+    end
 
     if numel(data1)>=2
         [lbMax,ubMax]=subepidemicSearchSpace(npatches_fixed,data1,flag1,method1,[],onset_fixed);
@@ -326,17 +341,16 @@ for outbreak1=outbreakList
     % <================ If time series is too short, do not proceed further ==========================================>
     % <=============================================================================================>
     
-    if length(data1)<10 && npatches_fixed>1
-
-        % Revision h: say so. Before, the area was skipped with a printed
-        % string only and the driver ended as if it had been fitted.
-        subepidemicWarning('SubEpiPredict:AreaSkipped', ...
-            ['Area %d has %d data points after the calibration window and the leading zeros are removed. ', ...
-             'At least 10 are needed with npatches_fixed > 1. The area was skipped: nothing was fitted or saved for it.'], ...
-            outbreak1,length(data1));
+    if isempty(data1) || (length(data1)<10 && npatches_fixed>1)
+        if isempty(data1)
+            reason=sprintf('Area %d has no positive counts in the calibration window.',outbreak1);
+        else
+            reason=sprintf(['Area %d has %d data points after the calibration window and the leading zeros are removed. ', ...
+                'At least 10 are needed with npatches_fixed > 1.'],outbreak1,length(data1));
+        end
+        fitStatus(areaIndex).reason=reason;
+        subepidemicWarning('SubEpiPredict:AreaSkipped','%s The area was skipped: nothing was fitted or saved for it.',reason);
         areasSkipped(end+1)=outbreak1; %#ok<AGROW>
-        length(data1);
-        'small number of data points..';
         continue
     end
     
@@ -355,15 +369,19 @@ for outbreak1=outbreakList
     
     data1=data(t_window',:);
     
-    tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
-    nexttile(1)
-    plot(data1(:,1),data1(:,2),'ko')
+    drawFitFigures=~exist('OCTAVE_VERSION','builtin');
+    if drawFitFigures
+        tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
+        nexttile(1)
+        plot(data1(:,1),data1(:,2),'ko')
+    end
     
     % <=======================================================================================>
     % <===================== Derive the best fitting sub-epidemic models ==================================>
     % <=======================================================================================>
     
-    [RMSESx,PS,npatches,onset_thr,~]=fittingModifiedLogisticFunctionPatchABC(datafilename2,data1,DT,t_window,M,flag1,numstartpoints);
+    [RMSESx,PS,npatches,onset_thr,~]=fittingModifiedLogisticFunctionPatchABC( ...
+        datafilename2,data1,DT,t_window,M,flag1,numstartpoints,drawFitFigures,fitRunId,calibrationFingerprint);
 
     % Revision h. The screen can retain fewer models than topmodelsx (few
     % onset thresholds, candidates too large for the series, rejected fits).
@@ -392,7 +410,7 @@ for outbreak1=outbreakList
         strtrim(sprintf('%.3g  ',full(evidenceRatio))));
     
     
-    if 1  %plot relative likelihoods of the models
+    if drawFitFigures  %plot relative likelihoods of the models
         
         figure(99)
         
@@ -453,13 +471,21 @@ for outbreak1=outbreakList
         
         [Phatss,npatches,onset_thr,curves,bestfit,data1,P0,AICc_best,factor1,d,bootstrapDiagnostics]=fittingModifiedLogisticFunctionPatchMultiple(RMSESx,PS,data1,DT,t_window,M,flag1,numstartpoints,rank1);
         
-        cadfilename1=strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',datafilename2(1:end-4),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rank1),'.mat');
-        
-        save(cadfilename1,'-mat')
-        
+        cadfilename1=[fitFiles.prefix num2str(rank1) '.mat'];
+        % Preserve the legacy workspace layout without persisting a pending
+        % status or a previous area's completion record in the rank file.
+        savedFields=setdiff(who,{'fitStatus','fitFiles','savedFields','record'});
+        save(cadfilename1,'-mat',savedFields{:})
+
         fprintf('Ranked model %d complete.\n',rank1);
     end
-    
+
+    record=struct('screenName',fitFiles.screen,'fitRunId',fitRunId,'calibrationFingerprint',calibrationFingerprint, ...
+        'topmodelsx',topmodelsx,'topmodelsRequested',topmodelsRequested,'M',M, ...
+        'numstartpoints',numstartpoints,'fitSignature',fitSignature);
+    subepidemicFitRecord('commit',fitFiles,record);
+    fitStatus(areaIndex).runId=fitRunId;
+    fitStatus(areaIndex).success=true;
 end
 
 if ~isempty(areasSkipped)

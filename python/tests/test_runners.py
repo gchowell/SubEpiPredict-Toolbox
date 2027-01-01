@@ -20,8 +20,9 @@ AREA = 52
 DATE = "04-20-2020"  # 54 data rows; the last 30 are used
 
 
-# Keep this fixture’s explicit rate floor across changes to the defaults.
-FS = dict(rLB=0.01)
+# Keep this fixture's rate floor, original grid and MAT-only fit output.
+FS = dict(rLB=0.01, adaptiveThreshold=False, adaptiveMultiStart=False)
+SMALL_SEARCH = dict(enhancedStarts=2)
 
 
 def small_options(**changes):
@@ -74,7 +75,7 @@ def test_fit_returns_and_saves_the_ranked_models(fitted):
         assert np.allclose(saved.P0.ravel(), ranked.P0) and float(saved.AICc_best[0, 0]) == r.RMSES[k - 1, 2]
         assert int(saved.timelags[0, 0]) == 24 and int(saved.M[0, 0]) == 6 and saved.caddate1 == DATE
         assert np.allclose(saved.bootstrapDiagnostics.searchLB.ravel(), ranked.bootstrapDiagnostics.searchLB)
-        assert saved.fitSignature.fitRevision == "m11"
+        assert saved.fitSignature.fitRevision == "m12"
     assert not files(out, "*.csv")  # the fit writes MAT files only
 
 
@@ -363,7 +364,8 @@ def test_quick_start_checks_of_the_readme(tmp_path):
 def test_negative_binomial_fit_writes_alpha(tmp_path):
     out = str(tmp_path)
     opts = one_model_options(method1=3, flag1=sp.GLM, B=5)
-    r = sp.Run_Fit_subepidemicFramework(AREA, DATE, options=opts, output_dir=out, plot=False, verbose=False)
+    r = sp.Run_Fit_subepidemicFramework(AREA, DATE, options=opts, fit_settings=SMALL_SEARCH,
+                                        output_dir=out, plot=False, verbose=False)
     assert opts.dist1 == 3 and r[0].ranked[0].factor1 == pytest.approx(r[0].ranked[0].P0[-2])
     assert np.all(r[0].ranked[0].curves >= 0) and np.all(r[0].ranked[0].curves == np.round(r[0].ranked[0].curves))
     sp.plotFit_subepidemicFramework(AREA, DATE, options=opts, output_dir=out, plot=False, verbose=False)
@@ -381,7 +383,7 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     # weekly, cumulative file, scored against the later file
     out = str(tmp_path / "mpx")
     opts = sp.options_mpx().replace(npatches_fixed=1, numstartpoints=3, B=5)
-    r = sp.Run_Fit_subepidemicFramework(options=opts, output_dir=out, plot=False, verbose=False)
+    r = sp.Run_Fit_subepidemicFramework(options=opts, fit_settings=SMALL_SEARCH, output_dir=out, plot=False, verbose=False)
     assert r[0].data1.shape[0] == 10
     ranked, _, baseline, byHorizon = sp.plotForecast_subepidemicFramework(
         options=opts, options_forecast=sp.options_forecast().replace(forecastingperiod=3), output_dir=out, verbose=False
@@ -396,7 +398,7 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     # yearly incidence file without later data: not scored
     out = str(tmp_path / "copd")
     opts = sp.options_copd().replace(npatches_fixed=1, numstartpoints=3, B=5)
-    sp.Run_Fit_subepidemicFramework(options=opts, output_dir=out, plot=False, verbose=False)
+    sp.Run_Fit_subepidemicFramework(options=opts, fit_settings=SMALL_SEARCH, output_dir=out, plot=False, verbose=False)
     fopts = sp.options_forecast().replace(getperformance=0, forecastingperiod=3)
     ranked, _, _, _ = sp.plotForecast_subepidemicFramework(options=opts, options_forecast=fopts, output_dir=out, verbose=False)
     assert ranked.shape == (0, 7)
@@ -415,7 +417,7 @@ def test_annual_forecasts_survive_reissue_and_join_to_observations(tmp_path):
     filename = "yearly-copd-deaths-CHATHAM-12-31-2020.txt"
     full = np.loadtxt(os.path.join(sp.example_input_dir(), filename))
     np.savetxt(tmp_path / filename.replace("2020", "2016"), full[:-4])
-    kw = dict(options=opts, input_dir=tmp_path, output_dir=tmp_path, plot=False, verbose=False)
+    kw = dict(options=opts, fit_settings=SMALL_SEARCH, input_dir=tmp_path, output_dir=tmp_path, plot=False, verbose=False)
     sp.Run_Fit_subepidemicFramework(1, "12-31-2016", **kw)
     truth = tmp_path / "annual-truth.csv"
     np.savetxt(truth, np.column_stack([np.arange(2017, 2021), full[-4:]]), fmt="%d", delimiter=",",

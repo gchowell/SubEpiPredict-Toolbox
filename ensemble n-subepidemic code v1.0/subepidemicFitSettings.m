@@ -86,8 +86,14 @@ function S = subepidemicFitSettings()
 %                       was [].
 %
 %   SCREEN (fittingModifiedLogisticFunctionPatchABC.m)
-%     adaptiveThreshold false by default. Enable to refine local AICc
-%                       minima in the asynchronous threshold profile.
+%     adaptiveMultiStart true. Refit promising candidates with new starts
+%                       before threshold refinement, then independently
+%                       verify the winning fit. Bootstrap refits are unchanged.
+%     enhancedStarts    60 new randomized starts per enhanced fit and
+%                       verification. Must be a positive integer.
+%     adaptiveThreshold true. Refine local AICc minima in the asynchronous
+%                       threshold profile. For the original grid search set
+%                       both adaptiveMultiStart and adaptiveThreshold false.
 %     plotThresholdSensitivity  false. Set true to save a two-panel PNG
 %                       next to each new ABC file with an adaptive profile.
 %     refineMaxRounds   10 midpoint rounds per selected minimum.
@@ -150,7 +156,8 @@ S = struct( ...
     'PIIscale',[], ...
     'evidenceRatioLimit',100, ...
     'firstThresholdStartFactor',3, ...
-    'adaptiveThreshold',false,'plotThresholdSensitivity',false, ...
+    'adaptiveMultiStart',true,'enhancedStarts',60, ...
+    'adaptiveThreshold',true,'plotThresholdSensitivity',false, ...
     'refineMaxRounds',10,'refineMaxMinima',3, ...
     'refineAICcTol',0.01,'refineOnsetTol',0.1, ...
     'notIdentifiedRatio',0.5);
@@ -178,7 +185,7 @@ if ~(ischar(v) && isrow(v) && any(strcmp(v,{'pearson','legacy'})))
     error('SubEpiPredict:FitSettings','Setting dispersionMethod must be ''pearson'' or ''legacy''.');
 end
 S.dispersionMethod = v;
-flags = {'legacyBounds','logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveThreshold','plotThresholdSensitivity'};
+flags = {'legacyBounds','logScaleR','logScaleK','logScaleAlpha','countLikelihoodOnRawData','useParallel','polish','continuationStart','rBoundsByKernel','adaptiveMultiStart','adaptiveThreshold','plotThresholdSensitivity'};
 for k = 1:numel(flags)
     v = S.(flags{k});
     if ~((islogical(v) || isnumeric(v)) && isscalar(v) && (v==0 || v==1))
@@ -204,8 +211,8 @@ for name = {'refineAICcTol','refineOnsetTol'}
     end
     S.(name{1}) = double(v);
 end
-counts = {'fitMaxAttempts','bootstrapStarts','refineMaxRounds','refineMaxMinima'};
-minimum = [1 0 1 1];
+counts = {'fitMaxAttempts','bootstrapStarts','refineMaxRounds','refineMaxMinima','enhancedStarts'};
+minimum = [1 0 1 1 1];
 for k = 1:numel(counts)
     v = S.(counts{k});
     if ~(isnumeric(v) && isreal(v) && isscalar(v) && isfinite(v) && v==fix(v) && v>=minimum(k))
@@ -214,6 +221,7 @@ for k = 1:numel(counts)
 end
 S.refineMaxRounds = double(S.refineMaxRounds);
 S.refineMaxMinima = double(S.refineMaxMinima);
+S.enhancedStarts = double(S.enhancedStarts);
 v = S.rRateBounds;
 if ~(isnumeric(v) && isreal(v) && numel(v)==2 && all(isfinite(v(:))) && v(1)>0 && v(1)<=v(2))
     error('SubEpiPredict:FitSettings','Setting rRateBounds must be [lower upper] with 0 < lower <= upper.');

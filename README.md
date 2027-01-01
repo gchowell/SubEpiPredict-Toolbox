@@ -1,14 +1,19 @@
 # SubEpiPredict
 
-SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB. It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
+SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB and [Python](python/README.md). It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
 
-**Version 2.3.0+m11** (fit revision `m11`, unreleased). Changes by release are in the [changelog](CHANGELOG.md). The MATLAB folder name `ensemble n-subepidemic code v1.0` is historical and is not the version.
+**Version 2.3.0+m12** · Fit revision `m12` · [Changelog](CHANGELOG.md) · [Regression workflow](.github/workflows/regression.yml)
 
-[Quick start](#quick-start) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
+The MATLAB folder keeps its historical name, `ensemble n-subepidemic code v1.0`.
 
-**Refit saved models when upgrading to m11.** Each ranked least-squares model with empirical negative binomial noise now estimates dispersion from its fitted residuals. The same seed selects independent sequences for the search, bootstrap data, refit starts and predictive noise. Bootstrap refits use the same moving average as calibration. The [growth bounds](#model-settings) and [comparison with GrowthPredict](docs/single-growth-validation.md) introduced with m8 still apply.
+[Quick start](#quick-start) · [Test both revisions](#test-both-revisions) · [Search settings](#adaptive-search) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
-[See how the grid affects the estimated onset](#how-sensitive-is-the-second-onset). The original threshold grid remains the default. Optional refinement now allows up to **10 rounds** per local minimum. [Plot the included profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting).
+**Refit saved models when upgrading to m12.** The fitting procedure can change model rankings, onset estimates and forecasts. Preserve earlier results in a separate output directory if you want to compare them.
+
+| Revision | What changes for a user |
+| --- | --- |
+| m11 reproducibility safeguards | Rolling forecasts check the calibration data, the candidate screen and every saved rank before reusing a fit. A skipped refit records a reason and produces no scores. [Fit reuse](#rolling-origin-evaluation) |
+| m12 optimization | Selected candidates get fresh starting points. The toolbox then refines onset thresholds and independently checks the winner. Both searches are on by default. [Settings and diagnostics](#adaptive-search) |
 
 ## Quick start
 
@@ -45,7 +50,7 @@ Run_Fit_subepidemicFramework(areaColumn, origin);
     plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
 ```
 
-Run the fit on the first pass. The repository includes no saved fits in `output/`. Refit when upgrading to `m11` or switching between the default grid and adaptive refinement. Once the [fit driver][fit-driver] has saved the ranked fits, you can repeat the forecast call with a different horizon or weighting scheme.
+The first run fits the models and writes a completion record. The default adaptive search takes longer than a grid-only fit. Once the [fit driver][fit-driver] finishes, you can change the horizon or weighting scheme and run the forecast again. Refit after changing the calibration data or search settings.
 
 The forecast and rolling drivers accept numeric codes or rule names. Use `equal` (−1), `akaike` (1, with 0 as a legacy alias), `inverse_calibration_wis` (2), or `softmax_calibration_wis` (3). For selected members with calibration scores `s`, code 2 normalizes `1/s` and code 3 normalizes `exp(-s/median(s))`. Both require one finite, strictly positive calibration WIS per member. Each origin uses its own calibration window. Each `ensemble-weights*.csv` lists the member, weight code, rule, normalized weight, AICc, and calibration WIS. An unavailable calibration score is recorded as NaN for rules that use other inputs. Earlier single- and rolling-origin code-3 runs used inverse calibration WIS. Use code 2 to reproduce those weights.
 
@@ -83,13 +88,56 @@ Code `0` is the baseline, `1` is the best AICc-ranked fit, and `102` is the ense
 
 ### How sensitive is the second onset?
 
-In the U.S. example, a local search between grid points moved the estimated second onset **3.47 days earlier**, from day 24.73 to day 21.26. AICc fell by **1.33**. Day 0 is the first observation.
+In the archived m7 U.S. example, a local search between grid points moved the estimated second onset **3.47 days earlier**, from day 24.73 to day 21.26. AICc fell by **1.33**. Day 0 is the first observation.
 
 ![Local search for a two-component U.S. fit. The selected threshold falls from 1140.55 to 534.63 and the estimated second onset moves from day 24.73 to day 21.26.](docs/images/threshold-sensitivity.png)
 
 *The square marks the original grid fit and the diamond marks the selected fit. Both panels show the same 15 evaluations. The dashed line at ΔAICc = 2 is a visual guide. The profile describes one local search and does not give a confidence interval for onset.*
 
-The [Python validation example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) uses two archived grid fits as starting points for the `m7` check. To run a full adaptive search and save the plot in MATLAB, set `U.adaptiveThreshold = true;` and `U.plotThresholdSensitivity = true;` in [options_fit_settings.m][overrides] before fitting. Run the default and adaptive searches in separate working copies to keep both sets of results. [MATLAB and Python instructions](docs/adaptive-threshold.md#fit-the-us-example)
+The [Python validation example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) uses two archived grid fits. It illustrates one local search. A new fit can select a different region. To save the figure for a new MATLAB fit, set `U.plotThresholdSensitivity = true;` in [options_fit_settings.m][overrides] before fitting. [Plot the example without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting) · [Fit the U.S. example](docs/adaptive-threshold.md#fit-the-us-example)
+
+## Test both revisions
+
+Start in the repository root. The [GitHub Actions workflow](.github/workflows/regression.yml) runs on pushes, pull requests and manual dispatch. The three jobs test the combined release. Each job labels the two revisions separately.
+
+| Job | m11 checks | m12 checks |
+| --- | --- | --- |
+| Python 3.12 | Saved fit integrity, rolling reuse, skipped refits and random streams | Candidate selection, refinement, independent verification, settings and version consistency |
+| MATLAB R2024a | Rolling safeguards, random streams, lead scores and bootstrap smoothing | Adaptive search, plot export and native `MultiStart` with a free growth rate |
+| GNU Octave | Random streams and rolling lead scores | Fixed-parameter adaptive search and sensitivity plots |
+
+The workflow also runs the remaining Python and MATLAB regression tests. To run the checks on GitHub, select **Actions → SubEpiPredict regression tests → Run workflow**.
+
+### MATLAB
+
+Use a fresh MATLAB session. The native optimizer test needs Optimization Toolbox and Global Optimization Toolbox. Statistics and Machine Learning Toolbox is required for the rolling test.
+
+```matlab
+cd('ensemble n-subepidemic code v1.0')
+% m11
+testSubepidemicReproducibility
+testRollingSafeguards
+% m12
+testAdaptiveThreshold
+testAdaptiveThresholdNative
+```
+
+The adaptive tests fit a simulated series with two components. They check the saved rankings, independent verification and the second onset. The fixed-parameter test also checks that disabling both adaptive options reproduces the original grid.
+
+### Python
+
+Run these commands from the repository root in a Python environment with pip.
+
+```bash
+cd python
+python3 -m pip install -e '.[test]'
+# m11
+python3 -m pytest -q tests/test_rolling_safeguards.py tests/test_seeded_starts.py
+# m12
+python3 -m pytest -q tests/test_adaptive_threshold.py tests/test_settings_options.py tests/test_version.py
+```
+
+Run `python3 -m pytest -q` in the same directory for the complete suite, including the tests above.
 
 ## Use your own data
 
@@ -184,7 +232,30 @@ Select both `method1` and `dist1` explicitly for least squares (0) or least abso
 
 Each bootstrap refit applies that same rule once to its synthetic observations. The stored draws stay raw and the initial condition stays fixed. The rule follows the fitting method even if you choose a different noise distribution for simulation. Forecast draws remain unsmoothed.
 
-`numstartpoints` controls the candidate search. The default uses an accepted solution from the preceding threshold as a starting point when available. A search without this starting point uses `firstThresholdStartFactor = 3` times the usual number of starts. `bootstrapStarts` controls additional starts for each bootstrap refit. [Annotated settings example][settings-example]
+### Adaptive search
+
+The first pass fits the original threshold grid. The bundled example uses `numstartpoints = 20`. By default the search reuses the previous threshold’s accepted fit as one extra starting point. Without a previous fit, it draws three times the usual number of random starts. The bootstrap has its own setting, `bootstrapStarts`.
+
+| Fit setting | Default | Effect |
+| --- | --- | --- |
+| `adaptiveMultiStart` | `true` | Repeat selected grid fits and independently check the final winner. |
+| `enhancedStarts` | `60` | Draw this many new Latin hypercube points per additional search, plus the standard initial guess. |
+| `adaptiveThreshold` | `true` | Refine up to three local minima per asynchronous component count above one, with up to ten rounds per minimum. |
+
+The additional searches include threshold zero, the first retained threshold with delayed onset for each component count, each local AICc minimum and all candidates within 6 AICc units of the initial winner. Only a fully active fit with a lower AICc replaces an incumbent. Refinement then explores nearby thresholds. The last search uses fresh starts at the winning threshold.
+
+**Check the result.** In the `ABC-ensem-*.mat` file, `coarseRMSES` gives the original grid ranking and `RMSES` gives the final ranking. The last row of `multiStartDiagnostics` records independent verification when enabled. Its `stable` flag is 1 if a valid repeat agrees within 0.1 AICc units and half an observation interval for the last onset. A 0 raises `SubEpiPredict:UnstableOptimization`. The best valid fit is retained. Review competing fits and repeat with additional starts before interpreting an unstable onset. A stable result alone cannot establish that the data uniquely identify a sub-epidemic.
+
+To compare with the m11 grid search, set both switches to false in [options_fit_settings.m][overrides] and rerun the fit.
+
+```matlab
+U.adaptiveMultiStart = false;
+U.adaptiveThreshold = false;
+```
+
+For Python, pass `fit_settings={"adaptiveMultiStart": False, "adaptiveThreshold": False}` to the fit driver. Keep the seed and calibration data fixed. [Adaptive search guide](docs/adaptive-threshold.md) · [Annotated MATLAB settings][settings-example]
+
+### Simulate a curve
 
 To plot a three-component generalized logistic curve with a specified onset threshold, run the example below from the code folder. The arguments are `flag1`, `r`, `p`, `a`, `K`, the number of components, the onset threshold, the initial count, the duration, and `onset_fixed`. Pass `[]` for a parameter the chosen model does not have. [Simulation function][simulator]
 
@@ -255,7 +326,9 @@ end
 ```
 
 - **Which data entered the fit?** For the selected column, snapshot code `2` means the existing file matches the later series through the origin, and `3` means it differs. Both use the existing file. Code `1` means the runner wrote a missing file by truncating the later snapshot. Such a file can include reporting revisions made after the origin. The three supplied snapshots above match the later series in column 52.
-- **Which fits were reused?** The runner checks fit revision, settings and completeness. If observations are replaced under the same filename, pass `'refit', true`. A change of `datevecend1` alone needs no refit: the saved fits are forecast again and scored against the new file. By default the first replaced fit files are backed up in `output/replaced-by-rolling/`. With `'quiet', true`, per-origin logs are written to `output/`.
+- **When does the runner refit?** The runner checks the calibration history even if the filename stays the same. A change to that history, the fit revision or a fitting setting triggers a new fit. A change confined to later verification observations only requires rescoring. To force a new fit, pass `'refit', true` in MATLAB or `refit=True` in Python.
+- **What protects a saved fit?** A completion record ties the candidate screen to every ranked file from one run. Missing, corrupt or mismatched records and incomplete or mixed ranks trigger a refit during rolling evaluation. Keep these files together with the calibration snapshot. For a single-origin forecast, rerun the fit if the check fails.
+- **What if a refit is skipped?** The runner records the reason in `R.notes` and emits no scores for that origin. With `'quiet', true`, inspect the per-origin log in `output/`. By default, the first replaced files are backed up in `output/replaced-by-rolling/`.
 - **How should scores be compared?** `R.scoresFile` contains one row per scored origin, model and horizon. `R.summaryFile` reports mean WIS for leads 1 through *h* and for lead *h* alone. The ratio of mean WIS compares paired origins. The typical ratio is the geometric mean of positive paired ratios. A tie counts as half a win in the share of origins with better WIS. Nearby origins can share targets. [Rolling forecast][rolling] · [Summary calculations][rolling-summary]
 
 **Missing verification outcomes.** If lead 2 is missing and lead 3 is observed, the origin still contributes to WIS and 95% coverage at lead 3. Scores through lead 3 require all three observations. This applies to missing values within the verification series. The driver still skips origins that extend beyond the end of the file.
@@ -298,8 +371,9 @@ Look in the code folder's `output/`. In the patterns below, `k` is the rank of a
 
 | What to find | Filename pattern | Created by |
 |---|---|---|
-| Optional adaptive profiles and sensitivity figure | `*-refinementProfile.csv`, `*-refinementSummary.csv`, `*-thresholdSensitivity.png` | Fit driver |
+| Adaptive profiles and optional sensitivity figure | `*-refinementProfile.csv`, `*-refinementSummary.csv`, `*-thresholdSensitivity.png` | Fit driver |
 | Candidate search and saved ranked fits | `ABC-ensem-*.mat`, `modifiedLogisticPatch-ensem-*-rank-k.mat` | Fit driver |
+| Completion record for a validated set of ranks | `complete-ensem-*.mat` | Fit driver |
 | AICc and relative likelihood for each rank | `AICc-topRanked-*.csv` | Rankings plotter |
 | Parameter summaries and identifiability | `param-*-ranked(k)-*.csv`, `PII-ranked(k)-*.csv`, `PII-topRanked-*.csv` | Fit plotter |
 | Observations, predictive median, 95% limits | `ranked(k)-*.csv`, `Ensemble(k)-*.csv` | Forecast plotter |
@@ -338,7 +412,7 @@ The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`
 
 The six [MATLAB reference figures](docs/images/README_figures_info.txt) were generated on December 10, 2026 with revision `m5`. The [sensitivity figure](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) is a separate `m7` example.
 
-To regenerate the six figures under `m11`, start in a fresh working copy with the bundled settings. Leave `adaptiveThreshold` off. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
+To regenerate the six figures under `m12`, start in a fresh working copy with the bundled settings. The new search can select different fits from the archived figures. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
 
 ```matlab
 make_readme_figures
@@ -350,7 +424,7 @@ The function refits the quick start, checks the four held-out observations and b
 
 ## One-subepidemic validation
 
-**SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
+**In the archived comparison, SubEpiPredict `m11` and SpatialWavePredict `SW-20` agreed exactly on all nine shared estimation and noise combinations.** Each comparison used the same 56 daily Singapore SARS observations through April 21, 2003, with 23 predictive quantiles for each of the next 14 days. The two toolboxes used matched settings and random streams within each run.
 
 | Environment | Model | Refits per combination | Paired refits | Largest absolute score difference |
 |---|---|---:|---:|---:|
@@ -367,7 +441,7 @@ These results measure agreement between the toolboxes within each environment. E
 
 ### Reproduce the comparison
 
-Use complete copies of [SubEpiPredict](https://github.com/gchowell/SubEpiPredict-Toolbox) and [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) at the revisions above. Start MATLAB in SubEpiPredict’s `ensemble n-subepidemic code v1.0` folder. At the prompt, select `simulateSpatialWave.m` in SpatialWavePredict’s `spatialWave_subepidemicFramework code` folder.
+Use complete copies of [SubEpiPredict](https://github.com/gchowell/SubEpiPredict-Toolbox) and [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) for this check. The current comparison scripts use SubEpiPredict m12 with both adaptive options disabled to match the search budget of SpatialWavePredict SW-20. The table above reports the earlier comparison. Start MATLAB in SubEpiPredict’s `ensemble n-subepidemic code v1.0` folder. At the prompt, select `simulateSpatialWave.m` in SpatialWavePredict’s `spatialWave_subepidemicFramework code` folder.
 
 ```matlab
 R = check_spatial_wave('quick',3);
@@ -397,7 +471,7 @@ The fit and forecast plotters write to the same ranked calibration-score CSV. To
 | MATLAB cannot find an input file or a saved rank | Check the current folder, snapshot date, column, and `cumulative-` prefix. Fit the same series and settings before plotting |
 | The fitter skips a series or retains fewer ranks than requested | Check the retained observations and the candidate diagnostics for inactive components or insufficient data for AICc |
 | An older fit warns that its parameter bounds were rebuilt | The identifiability report uses the current bounds when the saved fit lacks them. Rerun the fit with the intended bounds before interpreting bound-relative diagnostics. |
-| A fit differs from an earlier revision | Refit under m11 and check the saved fit signature. For a sensitivity comparison with m7 limits, use `U.legacyBounds = true`. To also disable the kernel-specific rate limits introduced in m2, set `U.rBoundsByKernel = false`. |
+| A fit differs from an earlier revision | Refit under m12 and check the saved fit signature. For a sensitivity comparison with m7 limits, use `U.legacyBounds = true`. To also disable the kernel-specific rate limits introduced in m2, set `U.rBoundsByKernel = false`. |
 | An AICc differs from a historical run | The AICc is now the complete likelihood of the calibration points after the first one, the same quantity as in GrowthPredict and QuantDiffForecast. Least squares uses the complete Gaussian log-likelihood (before: `n*log(SSE)`). The Poisson and negative-binomial values include `sum(log(y!))` (before: twice the objective without it, about -1.09e6 in the quick start). The first point is not counted, because the model starts at the first observation and every fitted curve passes through it: the sample size is `n - 1`, and its residual, which is not zero when least squares is fitted to a moving average, is left out. Least squares counts the residual variance as a parameter whatever `dist1` is (before: only for `dist1 = 0`). The fitted parameters of a candidate do not change; AICc values are not comparable with earlier ones. Within one run the constants are the same for every candidate; the smaller sample size changes AICc differences slightly, so close rankings and Akaike weights can change, and a candidate needs one more observation. The rolling forecast fits again a date saved before `m3`. Historical results from revision `m3` are archived in the [December 5 comparison](python/docs/validation/quickstart_vs_matlab.txt). Read the figure settings for the revision and objective used by the displayed plots. |
 | A generalized Richards fit (`flag1 = 2`) differs from one saved before fit revision `m4` | The model is now `r C^p (1 − (C/K)^a)`, with the exponent `a` on `C/K`, as in GrowthPredict. With `p = 1` it is the Richards model (`flag1 = 4`) and with `a = 1` the generalized logistic model (`flag1 = 1`). Before, it was `r C^p (1 − C/K)^a`, a different curve for `a ≠ 1`: estimates of `a`, `r`, and `K` from the two forms are not comparable, and the earlier form is no longer available. Fits with any other `flag1` do not change. The rolling forecast fits again a date saved before `m4`. |
 | `fracUB` is high for `r` in a logistic or Gompertz fit | The estimates reached the upper end of `rRateBounds`, 10 per time step by default. Widen it with `U.rRateBounds` and refit. |
@@ -416,7 +490,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m11`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m12`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 

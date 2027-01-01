@@ -32,7 +32,7 @@ from .identifiability import subepidemicBoundSummary, subepidemicIdentifiability
 from .likelihood import subepidemicObjective
 from .model import simulateSubepidemic, subepidemicOdeOptions, unpackSubepidemicParameters
 from .noise import AddPoissonError, _bootstrap_dispersion
-from .refinement import PROFILE_COLUMNS, SUMMARY_COLUMNS, refine_screen
+from .refinement import PROFILE_COLUMNS, SUMMARY_COLUMNS, _minima, refine_screen
 from .search import (
     _map_toU,
     _map_toZ,
@@ -396,7 +396,8 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
 
     Diagnostics in ``fitInfo``: ``success``, ``message``, ``exitflag``,
     ``attempts``, ``nActive`` (sub-epidemics active by the end of the
-    calibration grid at ``P``), ``startAgreement`` (fraction of converged
+    calibration grid at ``P``), ``lastOnset`` (latest activation for a fully
+    active fit, otherwise NaN), ``startAgreement`` (fraction of converged
     local minima within ``settings.agreementTol`` of the best one),
     ``nLocalRuns``, ``nConvergedRuns``, ``gradient`` and ``gradientInfNorm``
     (projected central-difference gradient at ``P``, log-likelihood units per
@@ -452,7 +453,7 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
     P = np.full(nz, np.nan)
     fval = math.inf
     fitInfo = Struct(
-        success=False, message="", exitflag=math.nan, attempts=0, attemptExitflags=[], nActive=0,
+        success=False, message="", exitflag=math.nan, attempts=0, attemptExitflags=[], nActive=0, lastOnset=math.nan,
         freeIndex=map_.free, nFree=nFree, isLog=map_.isLog,
         objectiveUnits="log-likelihood units; the optimizer minimizes them divided by the number of observations",
         useParallel=False, nLocalRuns=0, nConvergedRuns=0, startAgreement=math.nan,
@@ -660,6 +661,8 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
     if accepted:
         fitInfo.success = True
         fitInfo.nActive = chosenDetail.nActive
+        if fitInfo.nActive == context["npatches"]:
+            fitInfo.lastOnset = float(np.max(chosenDetail.activation.time))
         fitInfo.message = "Accepted a converged local minimum with a valid trajectory."
         if nFree > 0:
             uP = _map_toU(P, map_)[0]
@@ -685,6 +688,75 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
 THRESHOLD_DIAGNOSTICS_COLUMNS = ["nCandidate", "onset_thr", "nActive", "retained", "fval"]
 FIT_DIAGNOSTICS_COLUMNS = ["nCandidate", "onset_thr", "success", "exitflag", "startAgreement", "gradientInfNorm",
                            "polishRun", "polishImproved", "nLocalRuns", "nConvergedRuns", "nAtBound"]  # fmt: skip
+
+
+MULTISTART_COLUMNS = ["stage", "nCandidate", "onset_thr", "beforeAICc", "trialAICc",
+                      "beforeOnset", "trialOnset", "nActive", "valid", "improved", "stable"]
+
+
+def _enhancement_indices(ranks, diagnostics):
+    """Select once, before improvements can change the global cutoff or local minima."""
+    # Rows are still in search order. Failed and partial fits separate their
+    # neighbours, but have no ranking slot and are never eligible themselves.
+    retained = diagnostics[:, 3] == 1
+    scores = np.full(len(diagnostics), np.inf)
+    scores[retained] = ranks[:, 2]
+    selected = retained & ((diagnostics[:, 1] == 0) | (scores <= ranks[:, 2].min() + 6))
+    for n in np.unique(ranks[ranks[:, 0] > 1, 0]):
+        rows = np.flatnonzero(diagnostics[:, 0] == n)
+        delayed = rows[retained[rows] & (diagnostics[rows, 1] > 0)]
+        if delayed.size:
+            selected[delayed[0]] = True
+        selected[rows[_minima(scores[rows], rows.size)]] = True
+    return np.flatnonzero(selected[retained])
+
+
+def _extra_search(i, stage, ranks, params, terms, context, data, dist, settings, rng):
+    """Run one fresh batch, retaining the incumbent unless a valid fit improves it."""
+    count, q, before = ranks[i]
+    n = int(count)
+    ctx = context.copy()
+    ctx.npatches, ctx.onset_thr = n, q
+    mode = ctx.onset_fixed
+    lb, ub, is_log, z0 = subepidemicSearchSpace(n, data, ctx.flag1, ctx.method1, settings, mode)
+    _, detail = subepidemicObjective(params[i, :z0.size], ctx)
+    if not detail.success or detail.nActive != n:
+        raise SubEpiPredictError(
+            "SubEpiPredict:MultiStartParentMismatch",
+            "Could not reconstruct the fully active %d-component fit at %g." % (n, q),
+        )
+    original_onset = float(np.max(detail.activation.time))
+    mapping = subepidemicUnitMap("make", dict(z0=z0, LB=lb, UB=ub, isLog=is_log))
+    # Include the standard seed, never the incumbent or a continuation start.
+    starts = subepidemicStartPoints(mapping, settings.enhancedStarts, 0, z0, rng)
+    trial = settings.copy()
+    trial.fitMaxAttempts = 1
+    p, obj, info = fitSubepidemicModel(ctx, z0, lb, ub, is_log, starts, trial.enhancedStarts, trial, rng)
+
+    score = math.nan
+    onset = info.lastOnset
+    active = info.nActive if info.success else math.nan
+    if active == n and np.isfinite(obj) and np.all(np.isfinite(p)):
+        adjust = subepidemicAICcAdjustment(ctx.method1, ctx.ydata, ctx.I0)[0]
+        score, fit, penalty, *_ = getAICc(ctx.method1, dist, n, ctx.flag1, 1, obj,
+                                          ctx.ydata.size, mode, adjust, ub > lb)
+    valid = math.isfinite(score) and math.isfinite(onset)
+    improved = valid and score < before
+    if improved:
+        p, _, _ = subepidemicOrderLabels(p, n, mode, q, ctx.I0)
+        ranks[i, 2], params[i, :z0.size], terms[i] = score, p, (fit, penalty)
+    stable = math.nan
+    if stage == 2:
+        tol = 0.5 * np.median(np.diff(ctx.timevect))
+        stable = valid and abs(score - before) <= 0.1 and abs(onset - original_onset) <= tol
+        if not stable:
+            subepidemicWarning(
+                "SubEpiPredict:UnstableOptimization",
+                "Independent verification did not confirm n=%d, threshold=%g "
+                "(AICc %g vs %g, last onset %g vs %g). The best valid fit was kept.",
+                n, q, before, score, original_onset, onset,
+            )
+    return [stage, n, q, before, score, original_onset, onset, active, valid, improved, stable]
 
 
 def onsetThresholdGrid(incidence, smoothfactor1):
@@ -714,7 +786,7 @@ def _prepare_window(data1, epidemic_period):
 def fittingModifiedLogisticFunctionPatchABC(
     datafilename1, data1, DT, epidemic_period, M, flagX, numstartpoints, *,
     method1, dist1, npatches_fixed, onset_fixed, smoothfactor1, calibrationperiod1,
-    fit_settings=None, output_dir="./output", save=True, plot=True, verbose=True, rng=None,
+    fit_settings=None, output_dir="./output", save=True, plot=True, verbose=True, rng=None, _fit_identity=None,
 ):  # fmt: skip
     """Rank n-sub-epidemic models over the number of sub-epidemics and the onset threshold.
 
@@ -723,7 +795,11 @@ def fittingModifiedLogisticFunctionPatchABC(
     the grid (:func:`onsetThresholdGrid`), the model is fitted by
     :func:`fitSubepidemicModel` and its AICc recorded. A candidate is kept
     only when all its sub-epidemics are active by the end of the calibration
-    period. With adaptiveThreshold=True, a local search may replace each
+    period. With adaptiveMultiStart=True, selected grid candidates receive
+    fresh starts before refinement. A separate batch verifies the winner
+    afterwards. screen.multiStartDiagnostics records stages 1 and 2 in
+    that order, with a stability flag for verification only.
+    With adaptiveThreshold=True, a local search may replace each
     selected minimum with a better threshold before sorting by AICc.
     screen.coarseRMSES preserves the grid ranking. screen.refinementProfile
     and screen.refinementSummary report the adaptive evaluations separately.
@@ -863,7 +939,7 @@ def fittingModifiedLogisticFunctionPatchABC(
                         % (onset_thrs[metAtStart[0]], mat2str(onset_thrs[sameAsZero], 6))
                     )
                 onset_thrs = np.delete(onset_thrs, sameAsZero)
-            if fitSettings.adaptiveThreshold:
+            if fitSettings.adaptiveThreshold or fitSettings.adaptiveMultiStart:
                 # A constant cumulative grid can repeat a nonzero threshold
                 # for n >= 3. Give each distinct threshold one candidate.
                 _, keep = np.unique(onset_thrs, return_index=True)
@@ -986,12 +1062,20 @@ def fittingModifiedLogisticFunctionPatchABC(
     PS = np.array(paramRows, dtype=float)
     terms = np.asarray(componentRows)
     coarseRMSES = RMSES[np.lexsort((RMSES[:, 0], RMSES[:, 2]))]
+    context = Struct(timevect=timevect, ydata=ydata, I0=I0, onset_fixed=onset_fixed,
+                     flag1=flag1, method1=method1, odeOptions=odeOptions)
+    trace = []
+    if fitSettings.adaptiveMultiStart:
+        targets = _enhancement_indices(RMSES, thresholdDiagnostics)
+        if verbose:
+            print("Additional search: %d candidates with %d fresh starts each."
+                  % (len(targets), fitSettings.enhancedStarts))
+        for i in targets:
+            trace.append(_extra_search(i, 1, RMSES, PS, terms, context, data, dist1, fitSettings, rng))
     profile = np.empty((0, len(PROFILE_COLUMNS)))
     summary = np.empty((0, len(SUMMARY_COLUMNS)))
     if fitSettings.adaptiveThreshold and onset_fixed == 0 and np.any(RMSES[:, 0] > 1):
         upper = float(np.sum(movmean(data, smoothfactor1)))
-        context = Struct(timevect=timevect, ydata=ydata, I0=I0, onset_fixed=0,
-                         flag1=flag1, method1=method1, odeOptions=odeOptions)
         profile, summary = refine_screen(
             RMSES, PS, terms, thresholdDiagnostics, upper, context, data, dist1,
             fitSettings, fitSubepidemicModel, rng,
@@ -999,11 +1083,17 @@ def fittingModifiedLogisticFunctionPatchABC(
         if verbose:
             print("Adaptive search: %d additional thresholds, %d of %d minima improved."
                   % (len(profile) - len(summary), np.sum(summary[:, 4] < summary[:, 3]), len(summary)))
+    if fitSettings.adaptiveMultiStart:
+        winner = np.lexsort((RMSES[:, 0], RMSES[:, 2]))[0]
+        trace.append(_extra_search(winner, 2, RMSES, PS, terms, context, data, dist1, fitSettings, rng))
     refinement = dict(
+        multiStartDiagnostics=np.asarray(trace, dtype=float).reshape(-1, len(MULTISTART_COLUMNS)),
+        multiStartDiagnosticsColumns=MULTISTART_COLUMNS,
         coarseRMSES=coarseRMSES, refinementProfile=profile, refinementProfileColumns=PROFILE_COLUMNS,
         refinementSummary=summary, refinementSummaryColumns=SUMMARY_COLUMNS,
         refinementSettings={name: fitSettings[name] for name in
-                            ("adaptiveThreshold", "refineMaxRounds", "refineMaxMinima", "refineAICcTol", "refineOnsetTol")},
+                            ("adaptiveMultiStart", "enhancedStarts", "adaptiveThreshold", "refineMaxRounds",
+                             "refineMaxMinima", "refineAICcTol", "refineOnsetTol")},
     )
     index1 = np.lexsort((RMSES[:, 0], RMSES[:, 2]))  # sortrows(RMSES,[3 1])
     rankingComponents = terms[index1, :]
@@ -1089,6 +1179,7 @@ def fittingModifiedLogisticFunctionPatchABC(
             num2str(flag1), num2str(method1), num2str(dist1), num2str(calibrationperiod1),
         )  # fmt: skip
         screen.file = os.path.join(output_dir, name)
+        screen.update(_fit_identity or {})
         save_mat(
             screen.file,
             dict(
@@ -1101,7 +1192,7 @@ def fittingModifiedLogisticFunctionPatchABC(
                 onset_thrs2=onset_thrs2, factor1=factor1, dist1=dist1, method1=method1, flag1=flag1,
                 npatches_fixed=npatches_fixed, onset_fixed=onset_fixed, smoothfactor1=smoothfactor1,
                 calibrationperiod1=calibrationperiod1, numstartpoints=numstartpoints, M=M, DT=DT,
-                datafilename1=str(datafilename1), **refinement,
+                datafilename1=str(datafilename1), **refinement, **(_fit_identity or {}),
             ),
         )  # fmt: skip
         # A disabled rerun must not leave diagnostics from an earlier search.

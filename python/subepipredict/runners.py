@@ -6,10 +6,11 @@ import os
 
 import numpy as np
 
+from ._fit_records import begin_fit, complete_fit
 from .aicc import get_nparams
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
-from .io import OutputNames, load_area_series, save_mat, to_json
+from .io import OutputNames, save_mat, to_json
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .scores import subepidemicEvidenceRatios
@@ -21,6 +22,14 @@ from .settings import (
     subepidemicSeed,
 )
 from .utils import Struct, cadtemporal_of, data_file_name, load_matrix, mat2str, resolve_input_file
+
+
+class FitResults(list):
+    """List of successful fits plus an explicit status for every requested area."""
+
+    def __init__(self):
+        super().__init__()
+        self.statuses = []
 
 
 def _figure_font():
@@ -72,7 +81,9 @@ def Run_Fit_subepidemicFramework(
     Returns a list with one Struct per fitted area: ``outbreakx``, ``RMSES``,
     ``PS``, ``relativelik_i``, ``evidenceRatio``, ``topmodelsx``, ``screen``,
     ``ranked`` (list of Structs with the outputs of the bootstrap) and
-    ``files``. (The MATLAB function returns nothing.)
+    ``files``. The returned list's .statuses holds one entry per requested
+    area, including skipped areas, with area, success, reason and runId.
+    Successful runs have a verified complete-ensem-...mat record.
     """
     opts = resolve_options(options, default_options)
     fitSettings = resolve_fit_settings(fit_settings)
@@ -132,8 +143,8 @@ def Run_Fit_subepidemicFramework(
     # <============ Load data and proceed to parameter estimation ===================>
     # <==============================================================================>
     datapath = resolve_input_file(datafilename1, input_dir)
-    data = load_matrix(datapath)  # time series dataset (rows=time, cols=regions/areas)
-    if data.size == 0:
+    source = load_matrix(datapath)  # time series dataset (rows=time, cols=regions/areas)
+    if source.size == 0:
         raise SubEpiPredictError("SubEpiPredict:EmptyData", "The dataset is empty")
 
     # Several areas: each area is fitted and saved as if the driver had been
@@ -144,17 +155,23 @@ def Run_Fit_subepidemicFramework(
 
     # Every requested area must be a column of the data file; checked for all
     # areas now, not after the earlier ones have been fitted.
-    if any(v > data.shape[1] for v in outbreakList):
+    if any(v > source.shape[1] for v in outbreakList):
         raise SubEpiPredictError(
             "SubEpiPredict:InvalidSettings",
             "outbreakx = %s, but the data file %s has %d column(s)."
-            % (mat2str(outbreakList), datafilename1, data.shape[1]),
+            % (mat2str(outbreakList), datafilename1, source.shape[1]),
         )
 
     os.makedirs(output_dir, exist_ok=True)
-    results = []
+    results = FitResults()
 
     for outbreak1 in outbreakList:
+        names = OutputNames(opts, outbreak1, caddate1, output_dir)
+        datafilename2 = names.cadfilename2 + ".txt"
+
+        # The key and the fit must see exactly the same snapshot.
+        column = source[:, outbreak1 - 1]
+        identity = begin_fit(names, opts, column)
 
         if plot:
             import matplotlib.pyplot as plt
@@ -170,10 +187,7 @@ def Run_Fit_subepidemicFramework(
             "Run_Fit_subepidemicFramework, area %d" % outbreak1, fitSettings, verbose=verbose
         )
 
-        names = OutputNames(opts, outbreak1, caddate1, output_dir)
-        datafilename2 = names.cadfilename2 + ".txt"
-
-        data1, _ = load_area_series(datafilename1, outbreak1, cumulative1, input_dir)
+        data1 = np.diff(column, prepend=0.0) if cumulative1 == 1 else column.copy()
 
         # <==================================================================================>
         # <============ select length of the calibration period =============================>
@@ -185,13 +199,8 @@ def Run_Fit_subepidemicFramework(
         # <========== remove early zeros until a non-zero data point is found in the time series =======>
         # <=============================================================================================>
         index1 = np.flatnonzero(data1 > 0)
-        if index1.size == 0:
-            raise SubEpiPredictError(
-                "SubEpiPredict:NoPositiveData",
-                "Area %d has no positive value in the calibration period; nothing can be fitted." % outbreak1,
-            )
-        data1 = data1[index1[0] :]
-        timelags = int(index1[0])  # keeps track of the epidemic onset timing (nonzero case)
+        timelags = int(index1[0]) if index1.size else data1.size
+        data1 = data1[timelags:]
 
         if data1.size >= 2:
             lbMax, ubMax, _, _ = subepidemicSearchSpace(npatches_fixed, data1, flag1, method1, fitSettings, onset_fixed)
@@ -206,15 +215,16 @@ def Run_Fit_subepidemicFramework(
         # <=============================================================================================>
         # <================ If time series is too short, do not proceed further ========================>
         # <=============================================================================================>
-        if data1.size < 10 and npatches_fixed > 1:
-            subepidemicWarning(
-                "SubEpiPredict:AreaSkipped",
-                "Area %d has %d data points after the calibration window and the leading zeros are removed. "
-                "At least 10 are needed with npatches_fixed > 1. The area was skipped: nothing was fitted "
-                "or saved for it.",
-                outbreak1, data1.size,
-            )  # fmt: skip
+        if not data1.size or (data1.size < 10 and npatches_fixed > 1):
+            if not data1.size:
+                reason = f"Area {outbreak1} has no positive counts in the calibration window."
+            else:
+                reason = (f"Area {outbreak1} has {data1.size} data points after the calibration window and "
+                          "the leading zeros are removed. At least 10 are needed with npatches_fixed > 1.")
+            subepidemicWarning("SubEpiPredict:AreaSkipped",
+                               "%s The area was skipped: nothing was fitted or saved for it.", reason)
             areasSkipped.append(outbreak1)
+            results.statuses.append(Struct(area=outbreak1, success=False, reason=reason, runId=""))
             continue
 
         # <==============================================================================================>
@@ -237,7 +247,7 @@ def Run_Fit_subepidemicFramework(
             datafilename2, data1, DT, t_window, M, flag1, numstartpoints,
             method1=method1, dist1=dist1, npatches_fixed=npatches_fixed, onset_fixed=onset_fixed,
             smoothfactor1=smoothfactor1, calibrationperiod1=calibrationperiod1, fit_settings=fitSettings,
-            output_dir=output_dir, plot=plot, verbose=verbose,
+            output_dir=output_dir, plot=plot, verbose=verbose, _fit_identity=identity,
         )  # fmt: skip
 
         # The screen can retain fewer models than topmodelsx (few onset
@@ -259,6 +269,7 @@ def Run_Fit_subepidemicFramework(
         # What made this fit (revision and settings); saved with every ranked
         # file and compared by subepidemicRollingForecast before a fit is reused.
         fitSignature = subepidemicFitSignature(settings=fitSettings)
+        signature = to_json(fitSignature)
         evidenceRatio, _ = subepidemicEvidenceRatios(
             RMSESx[:, 2], topmodelsx, outbreak1, fitSettings.evidenceRatioLimit
         )
@@ -313,7 +324,7 @@ def Run_Fit_subepidemicFramework(
                     caddate1=caddate1, cadregion=cadregion, caddisease=caddisease, datatype=datatype, DT=DT,
                     cadtemporal=cadtemporal, cumulative1=cumulative1, datevecfirst1=opts.datevecfirst1,
                     datevecend1=opts.datevecend1, datafilename1=datafilename1, datafilename2=datafilename2,
-                    fitSignature=fitSignature, fitSignatureJSON=to_json(fitSignature),
+                    fitSignature=fitSignature, fitSignatureJSON=signature, **identity,
                     rngInfo=dict(seed=rngInfo.seed), madeBy="SubEpiPredict Python port",
                 ),
             )  # fmt: skip
@@ -322,17 +333,19 @@ def Run_Fit_subepidemicFramework(
                 Struct(
                     rank=rank1, Phatss=Phatss, npatches=npatches, onset_thr=onset_thr, curves=curves,
                     bestfit=bestfit, data1=data1b, P0=P0, AICc_best=AICc_best, factor1=factor1_rank, d=d,
-                    bootstrapDiagnostics=bootstrapDiagnostics, file=cadfilename1,
+                    bootstrapDiagnostics=bootstrapDiagnostics, file=cadfilename1, **identity,
                 )  # fmt: skip
             )
             if verbose:
                 print("Ranked model %d complete." % rank1)
 
+        complete_fit(names, identity, topmodelsx, topmodelsRequested, opts, signature, data1)
+        results.statuses.append(Struct(area=outbreak1, success=True, reason="", runId=identity.fitRunId))
         results.append(
             Struct(
                 outbreakx=outbreak1, caddate1=caddate1, RMSES=RMSESx, PS=PS, relativelik_i=relativelik_i,
                 evidenceRatio=evidenceRatio, topmodelsx=topmodelsx, timelags=timelags, data1=data1,
-                screen=screen, ranked=ranked, files=files, rngInfo=rngInfo, fitSignature=fitSignature,
+                screen=screen, ranked=ranked, files=files, rngInfo=rngInfo, fitSignature=fitSignature, **identity,
             )  # fmt: skip
         )
 

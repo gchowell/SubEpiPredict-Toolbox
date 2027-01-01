@@ -1,34 +1,47 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m11** (fit revision `m11`, unreleased). Refit saved analyses before forecasting. With a fixed seed, the search, bootstrap observations, refit starts and forecast noise have separate streams. Perturbations use only free parameters. Bootstrap refits apply the same smoothing as calibration, preserving the raw synthetic observations and initial condition. Count likelihoods still use raw counts by default. See the [single-component validation guide](../docs/single-growth-validation.md) to compare this port with GrowthPredict.
+**Version 2.3.0+m12** (fit revision `m12`, unreleased). **Refit saved analyses before forecasting.** This version includes the `m11` safeguards for reusing fits and enables adaptive multistart optimization and threshold refinement by default.
 
-With `method1=0` and `dist1=2`, the default fit estimates Pearson dispersion separately for each rank. To reproduce the rolling estimate, pass `fit_settings={"dispersionMethod": "legacy"}` to the fit runner. Refit to change dispersion. Ranked and ensemble point scores now use `point_forecast = predictive_median`, the nonnegative issued median. Trajectory files retain `model_median` and append `predictive_mean`.
+SubEpiPredict fits overlapping sub-epidemics to an incidence series, ranks the candidate models by AICc, and forecasts from the top-ranked models and their ensembles. A parametric bootstrap captures uncertainty. Python functions follow the MATLAB names and argument order. The [main README](../README.md) covers the shared models, input files and scoring rules.
 
-[Compare the two Python toolboxes on one subepidemic](#one-subepidemic-validation).
+[Quick start](#quick-start) · [Adaptive thresholds](#adaptive-thresholds) · [Reusing fits](#reusing-fits) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
-[Compare issued predictive medians on shared held-out targets](../docs/point-benchmark/README.md) using `benchmark_point_scores`.
-
-A Python port of the SubEpiPredict MATLAB toolbox: fit ensemble n-sub-epidemic models to an incidence series, rank them by AICc, and forecast the next observations with the top-ranked models and their ensembles, with a parametric bootstrap for the uncertainty.
-
-Functions keep their MATLAB names and argument order, and the output files keep their MATLAB names and layouts, so the [main README](../README.md) describes this port as well. This page covers what is specific to Python.
-
-[Quick start](#quick-start) · [Adaptive thresholds](../docs/adaptive-threshold.md) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
+For comparisons with other toolboxes, see [one-subepidemic validation](#one-subepidemic-validation), the [GrowthPredict guide](../docs/single-growth-validation.md) and the [benchmark of issued predictive medians](../docs/point-benchmark/README.md).
 
 ## Installation
 
 Python 3.9 or later with NumPy (1.22 or later), SciPy and Matplotlib. No MATLAB toolbox is needed. The port was written and tested with Python 3.13, NumPy 2.5, SciPy 1.18 and Matplotlib 3.11; the reference figures below were also generated with Python 3.12.16, NumPy 2.3.5, SciPy 1.17.0 and Matplotlib 3.10.8.
 
-From the repository root:
+Run this command from the repository root.
 
 ```bash
-pip install -e python
+python3 -m pip install -e python
 ```
 
 The editable install (`-e`) leaves the package in the repository, where it finds the example datasets in `ensemble n-subepidemic code v1.0/input`. To use the package without installing it, run Python from the `python` folder.
 
 ## Adaptive thresholds
 
-Since fit revision `m7`, the default limit has been ten rounds of adaptive refinement per local minimum. For the original grid alone, leave the defaults unchanged. To refine and export a two-panel sensitivity PNG, pass `fit_settings={"adaptiveThreshold": True, "plotThresholdSensitivity": True}` to the fit driver. Use `sp.plotThresholdSensitivity(fit.screen)` or pass an ABC MAT file or profile CSV to draw a saved profile. See the [examples and interpretation](../docs/adaptive-threshold.md).
+The `m12` search starts with the original grid. The quick start uses `numstartpoints=20` for a standard fit. The first fit without a previous solution gets three times that budget by default.
+
+| Fit setting | Default | Effect |
+|---|---|---|
+| `adaptiveMultiStart` | `True` | Repeat selected fits before refinement and independently check the winner afterward. |
+| `enhancedStarts` | `60` | Draw this many fresh Latin-hypercube points per extra fit, plus the standard initial guess. |
+| `adaptiveThreshold` | `True` | Search between grid points around up to three local AICc minima per asynchronous component count greater than one, for up to ten rounds each. |
+
+The extra searches cover each retained zero threshold, the first retained delayed threshold for each component count, local AICc minima and all candidates within six AICc units of the best original fit. A replacement must improve AICc and activate every component during calibration. The final verification uses fresh starts at the winning threshold. The best valid fit stays in the ranking even when the verification raises a warning.
+
+To run the original `m11` grid search, disable **both** switches. Use a separate output folder to keep the default fit available for comparison. Pass the same `output_dir` when forecasting from that fit.
+
+```python
+import subepipredict as sp
+
+grid = {"adaptiveMultiStart": False, "adaptiveThreshold": False}
+sp.Run_Fit_subepidemicFramework(52, "05-11-2020", fit_settings=grid, output_dir="output-grid")
+```
+
+Pass `fit_settings={"plotThresholdSensitivity": True}` to the default fit to export a two-panel PNG. To plot a saved profile, call `sp.plotThresholdSensitivity(fit.screen)` after the quick start, or pass an ABC MAT file or profile CSV. See the [examples and interpretation](../docs/adaptive-threshold.md).
 
 ## Quick start
 
@@ -42,14 +55,32 @@ origin = '05-11-2020'
 horizon = 4
 weightCode = -1
 
-sp.Run_Fit_subepidemicFramework(areaColumn, origin)
+runs = sp.Run_Fit_subepidemicFramework(areaColumn, origin)
+fit = runs[0]
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(
     areaColumn, origin, horizon, weightCode)
 ```
 
-The fit screens one and two sub-epidemics over 74 onset thresholds and bootstraps the four top-ranked models. On a two-core machine it took about 11 minutes, and 6.6 minutes with `fit_settings={'useParallel': True}` (see [Options and settings](#options-and-settings)). The results go to `./output`, in the folder Python is run from.
+The example fits a single component and screens 74 distinct thresholds for two components before the additional searches. It then bootstraps the four highest-ranked fits. The number of extra searches depends on the data, so runtime can vary. See [parallel runs](#options-and-settings) for an example using worker processes. Results go to `./output` under the current working directory.
 
-The two checks of the main README, which do not depend on the fitted parameters:
+### Inspect the winning fit
+
+```python
+screen = fit.screen
+print("Initial grid winner", screen.coarseRMSES[0])
+print("Final winner", fit.RMSES[0])
+for row in screen.multiStartDiagnostics:
+    if row[0] == 2:
+        print(dict(zip(screen.multiStartDiagnosticsColumns, row.tolist())))
+```
+
+The ranking rows give the component count, threshold and AICc. The threshold is a cumulative count. The `beforeOnset` and `trialOnset` fields give the last component's activation time on the observation axis. Stage 1 records the extra grid searches, and stage 2 records verification. The intervening threshold search appears in `screen.refinementProfile` and `screen.refinementSummary`. The ABC file preserves these diagnostics.
+
+A stage-2 `stable` value of 0 triggers `SubEpiPredict:UnstableOptimization`. The verification either failed to produce a valid fit, differed by more than 0.1 AICc units, or shifted the last onset by more than half the median observation interval. Inspect the two solutions and compare competing onset estimates before interpreting the result. Agreement checks numerical repeatability and does not establish that the observations uniquely identify the onset.
+
+### Check the forecast
+
+These two checks use the observations and the baseline forecast. They are independent of the estimated growth parameters.
 
 ```python
 names, forecast = sp.readtable('output/ranked(1)-onsetfixed-0-flag1-1-method-3-dist-3-horizon-4-'
@@ -91,7 +122,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m11` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m12` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -165,11 +196,24 @@ if __name__ == '__main__':
     sp.Run_Fit_subepidemicFramework(52, '05-11-2020', fit_settings={'useParallel': True})
 ```
 
+## Reusing fits
+
+Keep the calibration data available in the input folder. Preserve the `ABC-ensem-*.mat` screen, ranked MAT files and matching `complete-ensem-*.mat` record in the same output folder. The `m11` safeguards also apply to fits made under `m12`.
+
+- The fit driver assigns a run ID and fingerprints the calibration observations and calendar. It publishes the completion record only after checking the screen and all saved ranks.
+- A direct forecast verifies the calibration snapshot and the complete set of saved files, even when requesting fewer ranks. If verification fails, rerun the fit before forecasting.
+- Rolling evaluation refits a changed calibration window, incompatible fit settings, or an incomplete or mixed set of files. Revised observations used only for evaluation lead to rescoring with the existing fit. Use `refit=True` to force refitting.
+- A skipped refit produces no score rows for that origin. Inspect `R.notes` for the reason. In the quick start, `runs.statuses` records the area, success flag, reason and run ID for every requested area.
+
+With a fixed seed, the search, bootstrap observations, refit starts and forecast noise use separate streams. Random perturbations affect only free parameters. Bootstrap refits use the calibration smoothing rule while preserving raw simulated observations and the initial condition. Count likelihoods use raw observations by default.
+
+With `method1=0` and `dist1=2`, each rank has its own Pearson dispersion estimate. To reproduce the older rolling estimate, refit with `fit_settings={"dispersionMethod": "legacy"}`. Ranked and ensemble point scores use the nonnegative issued predictive median. Trajectory files also report `model_median` and `predictive_mean`.
+
 ## Outputs
 
-The files have the names and columns the main README lists (`ABC-ensem-*.mat`, `modifiedLogisticPatch-ensem-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `param-*`, `PII-*`, `performance-*`, `Rt-*`, `doublingTimes-*`, `rolling-forecast-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting and forecast functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `AICc_best`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. `sp.load_mat(path)` reads one; a fit made in one language has not been tested with the plotting functions of the other.
+The files have the names and columns the main README lists (`complete-ensem-*.mat`, `ABC-ensem-*.mat`, `modifiedLogisticPatch-ensem-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `param-*`, `PII-*`, `performance-*`, `Rt-*`, `doublingTimes-*`, `rolling-forecast-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting and forecast functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `AICc_best`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. `sp.load_mat(path)` reads one; a fit made in one language has not been tested with the plotting functions of the other.
 
-The drivers also return their results: `Run_Fit_subepidemicFramework` a list with one entry per area (ranking, parameter vectors, bootstrap results, file names), `plotFit_subepidemicFramework` the calibration scores, `plotRankings_subepidemicFramework` the AICc table and `plotReproductionNumber` the final Rt of each ranked model.
+`Run_Fit_subepidemicFramework` returns one entry per successfully fitted area, including the ranking, parameter vectors, bootstrap results and filenames. The plotting functions return additional values. `plotFit_subepidemicFramework` returns the calibration scores, `plotRankings_subepidemicFramework` returns the AICc table and `plotReproductionNumber` returns the final Rt of each ranked model.
 
 ## Differences from MATLAB
 
@@ -183,11 +227,23 @@ The drivers also return their results: `Run_Fit_subepidemicFramework` a list wit
 
 ## Tests and validation
 
+From the repository root, install the test dependencies and run the two focused groups. The [regression workflow](../.github/workflows/regression.yml) also runs the full Python suite.
+
 ```bash
 cd python
-python -m pytest -m "not slow"     # fast tests
-python -m pytest                   # full suite
+python3 -m pip install -e '.[test]'
+
+# m11 reproducibility safeguards and seeded starts
+python3 -m pytest -q tests/test_rolling_safeguards.py tests/test_seeded_starts.py
+
+# m12 search, verification, settings and version consistency
+python3 -m pytest -q tests/test_adaptive_threshold.py tests/test_settings_options.py tests/test_version.py
+
+# Full suite, including both groups
+python3 -m pytest -q
 ```
+
+For a shorter run, use `python3 -m pytest -q -m "not slow"`. The short run omits the rolling safeguard tests and some optimizer checks.
 
 The Python tests check each function against an independent calculation (closed-form growth curves, the negative binomial of `scipy.stats`, hand-computed AICc, WIS and rolling summaries, the moments of every error structure), the simulation against an event-driven solve of the coupled system, the error identifiers, and whole runs with small settings: fit, plots, forecasts with every weight code, ensembles, Rt, every estimation method and growth model, synchronous onsets, weekly and yearly data, several areas, repeatability with a seed, parallel against serial, and the rolling forecast with reuse of saved fits.
 
@@ -195,7 +251,9 @@ Since revision `m5`, the toolbox has used rows 2 through *n* for negative-binomi
 
 ### One-subepidemic validation
 
-The Python fit and forecast functions in SubEpiPredict `m11` and SpatialWavePredict `SW-20` produced identical results for all nine shared estimation and noise combinations. The check used one generalized logistic component, 56 daily Singapore SARS observations through April 21, 2003, and seed `1307`. With three bootstrap refits per combination, all **27 paired refits** matched. The fitted curves, shared parameters, AICc, bootstrap draws, forecast trajectories, 23 quantiles at each of 14 forecast leads and ranked forecast scores also matched exactly.
+In the archived comparison, the Python fit and forecast functions in SubEpiPredict `m11` and SpatialWavePredict `SW-20` produced identical results for all nine shared estimation and noise combinations. The check used one generalized logistic component, 56 daily Singapore SARS observations through April 21, 2003, and seed `1307`. With three bootstrap refits per combination, all **27 paired refits** matched. The fitted curves, shared parameters, AICc, bootstrap draws, forecast trajectories, 23 quantiles at each of 14 forecast leads and ranked forecast scores also matched exactly.
+
+The comparison script disables `adaptiveMultiStart` and `adaptiveThreshold` for SubEpiPredict to match the search budget of the two toolboxes. Regular `m12` fits keep both options enabled by default.
 
 Run this command from the **SubEpiPredict repository root** with [SpatialWavePredict](https://github.com/gchowell/SpatialWavePredict-Toolbox) in a sibling directory. Adjust the path if needed.
 
@@ -203,7 +261,7 @@ Run this command from the **SubEpiPredict repository root** with [SpatialWavePre
 python3 check_spatial_wave.py ../SpatialWavePredict-Toolbox --bootstraps 3
 ```
 
-The script prints `PASS 9 configurations, 27 paired refits, 14 leads, 23 quantiles. All differences zero.` For the empirical negative binomial case alone, use `--case 0,2`. The [MATLAB and Octave results](../README.md#one-subepidemic-validation) compare the two toolboxes separately within each environment.
+For the empirical negative binomial case alone, use `--case 0,2`. The [MATLAB and Octave results](../README.md#one-subepidemic-validation) compare the two toolboxes separately within each environment.
 
 ### Reference fit and MATLAB comparison
 
@@ -218,9 +276,9 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m11`**
+**Compare current fits under `m12`**
 
-First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled grid settings. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
+First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled defaults, including both adaptive searches. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
 ```bash
 python docs/validation/quickstart_vs_matlab.py --output ./output-reference --parallel --matlab-reference "../ensemble n-subepidemic code v1.0/output/quickstart_matlab_reference.mat"
@@ -228,7 +286,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m11`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m11.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m12`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m12.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

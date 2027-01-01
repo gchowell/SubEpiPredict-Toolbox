@@ -159,6 +159,7 @@ def screen(synthetic, tmp_path_factory):
     result = sp.fittingModifiedLogisticFunctionPatchABC(
         "daily-test-cases-X-state-1-01-01-2020.txt", synthetic, 1, np.arange(1, 31), 5, 3, 4,
         method1=0, dist1=0, npatches_fixed=2, onset_fixed=0, smoothfactor1=1, calibrationperiod1=30,
+        fit_settings=dict(adaptiveMultiStart=False, adaptiveThreshold=False),  # original grid and start counts
         output_dir=out, plot=False, verbose=False,
     )  # fmt: skip
     return result, out
@@ -238,7 +239,7 @@ def test_models_too_large_for_the_series_are_left_out():
     with pytest.warns(SubEpiPredictWarning, match="CandidateTooLarge"):
         RMSES, PS, npatches, _, _, info = sp.fittingModifiedLogisticFunctionPatchABC(
             "x.txt", data1, 1, np.arange(1, 10), 5, 1, 1, method1=0, dist1=0, npatches_fixed=3, onset_fixed=1,
-            smoothfactor1=1, calibrationperiod1=9, save=False, plot=False, verbose=False,
+            smoothfactor1=1, calibrationperiod1=9, fit_settings=dict(enhancedStarts=2), save=False, plot=False, verbose=False,
         )  # fmt: skip
     # 9 points, of which 8 carry information (the first one is fixed). 2 GLM sub-epidemics with normal
     # errors have 7 parameters and need more than 8; 3 have 10 parameters. Both are left out.

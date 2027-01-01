@@ -4,8 +4,16 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m12 — unreleased (fit revision m12)
+
+- Refit saved analyses. Both ports enable `adaptiveMultiStart` and `adaptiveThreshold` by default. Disable both for the m11 grid search. The original grid, first-threshold budget, likelihood, AICc and bootstrap rules are unchanged.
+- Before refinement, give the zero threshold, the first retained delayed threshold per component count, all local minima and every candidate within 6 AICc units of the grid winner a fresh search. Each search uses `enhancedStarts` (default 60) random starts plus the standard seed. The existing refinement runs on the improved grid.
+- Independently verify the winner with another fresh search. Keep the best fully active fit. Warn when verification fails, AICc differs by more than 0.1, or the last onset differs by more than half an observation interval. Inspect `multiStartDiagnostics` and `multiStartDiagnosticsColumns` in the ABC file (stage 1 = enhanced search, stage 2 = verification). The original `coarseRMSES` and the intermediate refinement profile remain available.
+- The regression workflow checks m11 and m12 in Python and native MATLAB. GNU Octave checks random streams, rolling scores, fixed-parameter adaptive fits, plot export and ensemble weights. The one-component SpatialWavePredict comparison uses matched starting budgets.
+
 ## 2.3.0+m11 — unreleased (fit revision m11)
 
+- Rolling forecasts compare the calibration history before reusing a fit, verify that the screen and every saved rank belong to one run, and require a completion record written after validation. A skipped refit records a reason and produces no scores. Changes confined to later verification observations trigger rescoring.
 - Rolling evaluation now retains observed targets after an earlier missing outcome. The score table appends direct WIS and coverage, and the summary appends counts for WIS, paired relative WIS and coverage at each lead. The fit revision is unchanged by this correction.
 - Refit saved models. With `method1=0` and `dist1=2`, each rank uses Pearson dispersion around its fitted incidence curve for bootstrap and forecast noise. Set `dispersionMethod` to `legacy` to reproduce the old rolling estimate.
 - Ranked and ensemble MAE, MSE and RMSE use the issued nonnegative predictive median. Trajectory files keep the model median and append `predictive_mean`. Recompute forecasts before comparing point scores.

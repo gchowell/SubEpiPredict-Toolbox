@@ -49,7 +49,7 @@ def test_invalid_fit_settings_are_refused(override):
 
 def test_fit_signature_ignores_report_only_settings():
     base = sp.subepidemicFitSignature()
-    assert base.fitRevision == "m11" and "PIIscale" not in base.settings and "rngSeed" in base.settings
+    assert base.fitRevision == "m12" and "PIIscale" not in base.settings and "rngSeed" in base.settings
     same, differences = sp.subepidemicFitSignature(base, compare=True)
     assert same and differences == []
     assert base.settings.legacyBounds is False

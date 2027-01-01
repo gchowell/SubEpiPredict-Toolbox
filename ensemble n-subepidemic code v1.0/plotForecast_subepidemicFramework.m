@@ -2,7 +2,7 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, scoresAtLeadOut]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass)
+function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, scoresAtLeadOut]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass,expectedRunId)
 
 % Revision 2026-11-16: both outputs always have a value. Before, performanceEns
 % was never assigned (the ensemble table is built as performanceEnsF), so a
@@ -146,11 +146,29 @@ end
 % Revision i: warnings of this run are collected and listed at its end.
 subepidemicWarningLog('start');
 
-% Revision h: use the ranked models the saved fit holds, if options.m asks for
-% more (subepidemicAvailableTopModels.m).
-topmodels1=subepidemicAvailableTopModels(topmodels1,npatches_fixed,onset_fixed,smoothfactor1, ...
-    strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1), ...
+% Validate the fit against its original calibration snapshot, independently
+% of later observations, the forecast seed and the requested rank subset.
+fitTag=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1);
+fitFiles=subepidemicFitRecord('files',fitTag,npatches_fixed,onset_fixed,smoothfactor1, ...
     flag1_INP,method1,dist1,calibrationperiod1);
+inputName=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-',caddate1,'.txt');
+if cumulative1==1, inputName=['cumulative-' inputName]; end
+originInput=load(fullfile('./input',inputName));
+fitHistory=subepidemicFitRecord('fingerprint',originInput(:,outbreakx),outbreakx, ...
+    datevecfirst1,DT,cumulative1,calibrationperiod1,fitTag);
+clear originInput
+[acceptedFit,fitIssue]=subepidemicFitRecord('check',fitFiles,fitHistory);
+if isempty(acceptedFit)
+    error('SubEpiPredict:IncompleteFit','%s Run Run_Fit_subepidemicFramework again before forecasting.',fitIssue);
+end
+if nargin>=5 && ~isequal(expectedRunId,acceptedFit.fitRunId)
+    error('SubEpiPredict:IncompleteFit','The fit changed between fitting and forecasting.');
+end
+if numel(topmodels1)>acceptedFit.topmodelsx
+    subepidemicWarning('SubEpiPredict:TopModelsCapped', ...
+        'The completed fit contains %d of %d requested ranks.',acceptedFit.topmodelsx,numel(topmodels1));
+    topmodels1=topmodels1(1:acceptedFit.topmodelsx);
+end
 
 % Random seed, if the setting rngSeed is given (subepidemicSeed.m).
 % The fit file loaded later contains its own rngInfo.
@@ -272,10 +290,13 @@ for run_id=-1
         % <================================ Load model results ==========================================>
         % <========================================================================================>
 
-        %strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagx(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat')
-
-        bootstrapDiagnostics=[]; % Legacy ranks may have no dispersion diagnostics.
-        load (strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagx(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat'))
+        bootstrapDiagnostics=[];
+        fitRunId=[];
+        rank1=[];
+        load([fitFiles.prefix num2str(rankx) '.mat'])
+        if ~isequal(fitRunId,acceptedFit.fitRunId) || ~isequal(rank1,rankx)
+            error('SubEpiPredict:IncompleteFit','Rank %d changed while forecasting.',rankx);
+        end
         if method1==0 && dist1==2 && ~isfield(bootstrapDiagnostics,'dispersion')
             warning('SubEpiPredict:LegacyDispersion', ...
                 'Rank %d uses its saved legacy factor. Refit to use Pearson dispersion.',rankx);
@@ -664,7 +685,7 @@ for run_id=-1
         % <================================ Save short-term forecast results ==================================>
         % <=========================================================================================>
 
-        save(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','nSimulationsSkipped','nForecastCurves')
+        save(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','nSimulationsSkipped','nForecastCurves','fitRunId','rank1')
 
         % <=============================================================================================>
         % <=================== Plot data for the forecast period (if getperformance=1) ===================================>
@@ -745,7 +766,7 @@ for run_id=-1
 
         if rankx>1
 
-            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid,forecastConfig.observed);
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid,forecastConfig.observed,acceptedFit.fitRunId);
 
             quantilescs=[quantilescs;quantilesc];
 

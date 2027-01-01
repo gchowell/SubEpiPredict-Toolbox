@@ -21,12 +21,13 @@ from .weight_rules import ensemble_weight_rule
 
 from .errors import SubEpiPredictError, SubEpiPredictWarning, subepidemicWarningLog
 from .forecast import plotForecast_subepidemicFramework
-from .io import OutputNames, from_json, load_mat, scalar, writetable
+from ._fit_records import verified_fit
+from .io import OutputNames, writetable
 from .optionsets import options as default_options
 from .optionsets import options_forecast as default_options_forecast
 from .optionsets import resolve_options
 from .runners import Run_Fit_subepidemicFramework
-from .settings import resolve_fit_settings, subepidemicFitSignature
+from .settings import resolve_fit_settings
 from .utils import Struct, cadtemporal_of, data_file_name, datenum, datestr, datevec, find_input_file, load_matrix, mat2str
 
 SUMMARY_COLUMNS = [
@@ -43,7 +44,7 @@ SCORES_COLUMNS = [
 ]
 
 STATUS_COLUMNS = ["date number", "data rows", "input file (1 written, 2 existing, 3 existing and different)",
-                  "fit (1 new, 2 reused)", "scored", "kinds of warning", "seconds"]  # fmt: skip
+                  "fit (0 skipped/failed, 1 new, 2 reused)", "scored", "kinds of warning", "seconds"]  # fmt: skip
 
 
 def subepidemicRollingSummary(scores, horizon):
@@ -224,7 +225,8 @@ def subepidemicRollingForecast(
     weight_type1 : ensemble weights (None = ``options_forecast``)
     refit : False (default): a date whose fit is already in ``output_dir``,
         made with the same B, numstartpoints and topmodelsx, by the same fit
-        revision with the same fit settings and complete, is not fitted again.
+        revision and settings, with unchanged calibration data and a verified
+        completion record, is reused. Unverified older fits are rebuilt once.
         True: every date is fitted again.
     closeFigures : True (default): the figures a date opens are closed before
         the next date
@@ -289,11 +291,6 @@ def subepidemicRollingForecast(
     DT = opts.DT
     datevecfirst1 = opts.datevecfirst1
     datevecend1 = opts.datevecend1
-    numstartpoints = opts.numstartpoints
-    topmodelsSetting = opts.topmodelsx
-    B = opts.B
-    if opts.npatches_fixed == 1:
-        topmodelsSetting = 1  # as in the fit driver
 
     if forecastingperiod is None:
         forecastingperiod = fopts.forecastingperiod
@@ -447,63 +444,40 @@ def subepidemicRollingForecast(
             status[k, 2] = 1
             print("Data: %s written to %s (the first %d rows of %s)." % (dateName, input_dir, rowsAtDate[k], latestName))
 
+        logName = os.path.join(
+            output_dir, "rolling-log-%s-%s-%s-%s-area-%d-%s.txt"
+            % (cadtemporal, opts.caddisease, opts.datatype, opts.cadregion, outbreakx, dateString),
+        )
+
+        def write_log(text):
+            try:
+                with open(logName, "w") as fid:
+                    fid.write(text)
+            except OSError:
+                pass
+
         figuresBefore = None
         if plot:
             import matplotlib.pyplot as plt
 
             figuresBefore = set(plt.get_fignums())
 
+        status[k, 3] = 0
         try:
-            # ---- fit, unless a fit of this date with the same B and start points is saved
+            # A matching name alone does not establish that this is the
+            # same snapshot or that all ranks were written by the same run.
             names = OutputNames(opts, outbreakx, dateString, output_dir)
             fitName = names.ranked_mat(1)
-            reuse = False
+            run_id = None
             if not refit and os.path.isfile(fitName):
-                # The fit is used again if it was made with the same B, start
-                # points and number of top models, and if it is complete: the file
-                # of its last rank exists (an interrupted fit leaves the first ranks only).
-                saved = load_mat(fitName)
-                sameSettings = (
-                    "M" in saved and "numstartpoints" in saved
-                    and scalar(saved.M) == B and scalar(saved.numstartpoints) == numstartpoints
-                )  # fmt: skip
-                if sameSettings and "topmodelsRequested" in saved:
-                    sameSettings = scalar(saved.topmodelsRequested) == topmodelsSetting
-                lastRank = int(scalar(saved.topmodelsx)) if "topmodelsx" in saved else topmodelsSetting
-                complete = os.path.isfile(names.ranked_mat(lastRank))
-                # The fit must also have been made by the current fit revision
-                # with the same fit settings.
-                savedSignature = None
-                if "fitSignatureJSON" in saved:
-                    try:
-                        savedSignature = from_json(saved.fitSignatureJSON)
-                    except (TypeError, ValueError):
-                        savedSignature = None
-                sameSignature, signatureDifferences = subepidemicFitSignature(
-                    savedSignature, settings=fitSettings, compare=True
-                )
-                del saved
-                if sameSettings and complete and sameSignature:
-                    reuse = True
-                elif sameSettings and complete:
-                    print(
-                        "Fit: the saved fit of this date is not reused (%s); the date is fitted again."
-                        % ", ".join(signatureDifferences)
-                    )
-                elif not sameSettings:
-                    print(
-                        "Fit: a saved fit of this date was made with other values of B, numstartpoints or "
-                        "topmodelsx; the date is fitted again."
-                    )
-                else:
-                    print(
-                        "Fit: the saved fit of this date is incomplete (the file of rank %d is missing); "
-                        "the date is fitted again." % lastRank
-                    )
+                try:
+                    run_id = verified_fit(names, opts, input_dir, settings=fitSettings).runId
+                except SubEpiPredictError as reason:
+                    print("Fit: saved fit rejected. " + reason.message)
 
             nWarnings = 0
             consoleText = ""
-            if reuse:
+            if run_id is not None:
                 status[k, 3] = 2
                 print("Fit: the saved fit of this date is used (give refit=True to fit every date again).")
             else:
@@ -532,19 +506,29 @@ def subepidemicRollingForecast(
                     with contextlib.redirect_stdout(buffer), warnings.catch_warnings():
                         warnings.simplefilter("always", SubEpiPredictWarning)
                         with contextlib.redirect_stderr(buffer):
-                            Run_Fit_subepidemicFramework(outbreakx, dateString, **kwargs)
+                            results = Run_Fit_subepidemicFramework(outbreakx, dateString, **kwargs)
                     consoleText = buffer.getvalue()
                 else:
-                    Run_Fit_subepidemicFramework(outbreakx, dateString, **kwargs)
-                status[k, 3] = 1
+                    results = Run_Fit_subepidemicFramework(outbreakx, dateString, **kwargs)
                 nWarnings += len(subepidemicWarningLog("get"))
+                outcome, = results.statuses
+                del results  # Do not retain all bootstrap arrays while scoring subsequent dates.
+                if outcome.area != outbreakx or not outcome.success or not outcome.runId:
+                    status[k, 3] = 0
+                    status[k, 5] = nWarnings
+                    notes[k] = (notes[k] + " skipped: " + (outcome.reason or "no completed fit")).strip()
+                    print("Fit: " + notes[k])
+                    if quiet:
+                        write_log(consoleText)
+                    continue
+                run_id = outcome.runId
+                status[k, 3] = 1
                 if quiet:
                     print("Fit: new (%d kind(s) of warning)." % nWarnings)
 
             # ---- forecast and scores
             kwargs = dict(options=opts, options_forecast=fopts, fit_settings=fitSettings, input_dir=input_dir,
-                          output_dir=output_dir, plot=plot, include_lead_scores=True)  # fmt: skip
-            logName = ""
+                          output_dir=output_dir, plot=plot, include_lead_scores=True, _expected_run_id=run_id)  # fmt: skip
             if quiet:
                 buffer = io.StringIO()
                 with contextlib.redirect_stdout(buffer), warnings.catch_warnings():
@@ -554,16 +538,7 @@ def subepidemicRollingForecast(
                             outbreakx, dateString, forecastingperiod, weight_type1, **kwargs
                         )
                 consoleText += buffer.getvalue()
-                logName = os.path.join(
-                    output_dir,
-                    "rolling-log-%s-%s-%s-%s-area-%d-%s.txt"
-                    % (cadtemporal, opts.caddisease, opts.datatype, opts.cadregion, outbreakx, dateString),
-                )
-                try:
-                    with open(logName, "w") as fid:
-                        fid.write(consoleText)
-                except OSError:
-                    pass
+                write_log(consoleText)
             else:
                 _, _, _, byHorizon = plotForecast_subepidemicFramework(
                     outbreakx, dateString, forecastingperiod, weight_type1, **kwargs
@@ -605,13 +580,12 @@ def subepidemicRollingForecast(
                 "SubEpiPredict:RollingDateFailed",
                 "Forecast date %s failed and is left out: %s" % (dateString, message)), stacklevel=2)  # fmt: skip
 
-        if closeFigures and plot:
-            import matplotlib.pyplot as plt
-
-            for number in plt.get_fignums():
-                if number not in figuresBefore:
-                    plt.close(number)
-        status[k, 6] = time.time() - timeStart
+        finally:
+            if closeFigures and plot:
+                for number in plt.get_fignums():
+                    if number not in figuresBefore:
+                        plt.close(number)
+            status[k, 6] = time.time() - timeStart
 
     # ----------------------------------------------------------- summary
     summary, summaryColumns = subepidemicRollingSummary(scores, forecastingperiod)

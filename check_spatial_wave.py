@@ -33,6 +33,8 @@ def run_side(pkg, spatial, case, args, inputs, outputs):
         fit = pkg.Run_SW_subepidemicFramework
         forecast = pkg.plotForecast_SW_subepidemicFramework
     else:
+        # Match SW-20's search budget for this comparison only.
+        settings.update(adaptiveMultiStart=False, adaptiveThreshold=False)
         fit = pkg.Run_Fit_subepidemicFramework
         forecast = pkg.plotForecast_subepidemicFramework
     kw = dict(options=opts, fit_settings=settings, input_dir=str(inputs),

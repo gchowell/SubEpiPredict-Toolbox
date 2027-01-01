@@ -7,15 +7,20 @@ function U = options_fit_settings_example()
 
 U = struct();
 
-% ---- optional adaptive onset threshold refinement (fit revision m7) ----
-% Uncomment to refine the best local minima after the entire grid search.
-% U.adaptiveThreshold = true;
+% ---- adaptive search (fit revision m12) ----------------------------------
+% Both stages are enabled by default. Uncomment both false assignments
+% for the original m11 grid search. Refit after changing these settings.
+% U.adaptiveMultiStart = false; % disable additional searches and verification
+% U.adaptiveThreshold = false;  % disable midpoint refinement
+% U.enhancedStarts = 60;        % randomized starts per additional search
 % U.plotThresholdSensitivity = true; % also save a two-panel PNG with the ABC fit
 % U.refineMaxRounds = 10;     % at most two new thresholds per round
 % U.refineMaxMinima = 3;     % per asynchronous component count > 1
 % U.refineAICcTol = 0.01;    % small improvement AND small onset change
 % U.refineOnsetTol = 0.1;    % observation steps, between incumbent and probes
-% See refinementProfile and refinementSummary in the ABC-ensem MAT file.
+% In the ABC-ensem MAT file, multiStartDiagnostics records enhanced fits
+% and independent verification. Its final stable flag is 1 for agreement.
+% refinementProfile and refinementSummary describe the intermediate search.
 % Only a strict improvement replaces a coarse rank candidate. New probes
 % never increase the number of ensemble candidates.
 
