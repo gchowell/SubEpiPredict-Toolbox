@@ -47,7 +47,7 @@ writeLines('options_forecast.m',{ ...
 usePool=~checkOnly && exist('gcp','file')==2 && ~isempty(gcp('nocreate'));
 writeLines('options_fit_settings.m',{ ...
     'function U=options_fit_settings()'
-    sprintf('U=struct(''rngSeed'',1,''useParallel'',logical(%d),''baselineWindow'',7);',usePool)
+    sprintf('U=struct(''rngSeed'',1,''useParallel'',logical(%d),''baselineWindow'',7,''plotThresholdSensitivity'',true);',usePool)
     'end'});
 clear options options_forecast options_fit_settings
 rehash
@@ -56,7 +56,7 @@ rehash
 [score,~,h,weight]=options_forecast();
 settings=subepidemicFitSettings();
 assert(score==1 && h==R.horizon && weight==-1 && settings.rngSeed==1 && ...
-    settings.baselineWindow==7,'The local experiment settings were not loaded.');
+    settings.baselineWindow==7 && settings.plotThresholdSensitivity,'The local experiment settings were not loaded.');
 training=load(fullfile('input',originFile));
 series=load(fullfile('input',latestFile));
 assert(isequal(size(training),[56 1]) && isequal(size(series),[70 1]) && ...

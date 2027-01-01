@@ -67,7 +67,7 @@ datevecend1=[2024 10 12]; % 3-value date vector that specifies the date of the m
 
 smoothfactor1=1; % The span of the moving average smoothing of the case series (smoothfactor1=1 indicates no smoothing)
 
-calibrationperiod1=10; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
+calibrationperiod1 = 49; % Full snapshot for comparing one and two delayed GLMs by AICc.
 
 % <=============================================================================>
 % <======================= Parameter estimation and bootstrapping =========================>

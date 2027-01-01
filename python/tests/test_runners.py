@@ -384,13 +384,13 @@ def test_weekly_cumulative_and_yearly_examples(tmp_path):
     out = str(tmp_path / "mpx")
     opts = sp.options_mpx().replace(npatches_fixed=1, numstartpoints=3, B=5)
     r = sp.Run_Fit_subepidemicFramework(options=opts, fit_settings=SMALL_SEARCH, output_dir=out, plot=False, verbose=False)
-    assert r[0].data1.shape[0] == 10
+    assert r[0].data1.shape[0] == opts.calibrationperiod1 == 28
     ranked, _, baseline, byHorizon = sp.plotForecast_subepidemicFramework(
         options=opts, options_forecast=sp.options_forecast().replace(forecastingperiod=3), output_dir=out, verbose=False
     )
     assert ranked.shape == (1, 7) and byHorizon.shape == (6, 7)
     names_, table = readtable(files(out, "ranked(1)-*-horizon-3-weekly-monkeypox-cases-USA-area-1-11-16-2022.csv")[0])
-    assert table.shape == (13, 12)
+    assert table.shape == (opts.calibrationperiod1 + 3, 12)
     dn = [sp.datenum(int(y), int(m), int(d)) for y, m, d in table[:, :3]]
     assert set(np.diff(dn).tolist()) == {7}
     plt.close("all")

@@ -1,24 +1,29 @@
 function U = options_fit_settings()
-%OPTIONS_FIT_SETTINGS Optional fit settings, read by subepidemicFitSettings.m.
-%   Each field returned here replaces the default of the same name; every
-%   other setting keeps its default. Delete or rename this file to go back
-%   to the defaults. The only setting switched on below is useParallel, as in
-%   your own file. The random seed is 1 by default since revision l; for new
-%   random numbers in every run, remove the % in front of U.rngSeed = [].
+%OPTIONS_FIT_SETTINGS Active settings for the bundled MATLAB examples.
+% Inspect subepidemicFitSettings() for the resolved settings. Settings
+% omitted here inherit the library defaults. Refit after search changes.
+% For the original grid set BOTH adaptive flags below to false.
 
 U = struct();
+U.rngSeed = 1;                      % Independent streams for fits, refits and forecasts
+U.countLikelihoodOnRawData = true;  % Raw Poisson and negative binomial counts
+U.dispersionMethod = 'pearson';     % LS with dist1 = 2 only
+U.continuationStart = true;         % Reuse the previous threshold's fitted vector
+U.adaptiveMultiStart = true;        % Enhance promising fits and verify the winner
+U.enhancedStarts = 60;
+U.adaptiveThreshold = true;         % Refine minima for delayed onsets
+U.refineMaxRounds = 10;
+U.refineMaxMinima = 3;
+U.refineAICcTol = 0.01;
+U.refineOnsetTol = 0.1;             % In observation steps
+U.plotThresholdSensitivity = true;  % PNG only when a local profile exists
+U.bootstrapStarts = 1;              % In addition to the fit and perturbed fit
+U.baselineWindow = [];              % Seven daily observations or one weekly/yearly observation
+U.maxSkippedRefitFraction = 0.05;
+U.evidenceRatioLimit = 100;
+U.notIdentifiedRatio = 0.5;
+U.PIIscale = [];                    % Automatic scale for each applicable parameter
 
-% ---- adaptive search (fit revision m12) ----------------------------------
-% Both stages are enabled by default. Uncomment both false assignments
-% for the original m11 grid search. Refit after changing these settings.
-% U.adaptiveMultiStart = false; % disable additional searches and verification
-% U.adaptiveThreshold = false;  % disable midpoint refinement
-% U.enhancedStarts = 60;        % randomized starts per additional search
-% U.plotThresholdSensitivity = true; % also save a two-panel PNG with the ABC fit
-% U.refineMaxRounds = 10;     % at most two new thresholds per round
-% U.refineMaxMinima = 3;     % per asynchronous component count > 1
-% U.refineAICcTol = 0.01;    % small improvement AND small onset change
-% U.refineOnsetTol = 0.1;    % observation steps, between incumbent and probes
 % In the ABC-ensem MAT file, multiStartDiagnostics records enhanced fits
 % and independent verification. Its final stable flag is 1 for agreement.
 % refinementProfile and refinementSummary describe the intermediate search.
@@ -62,58 +67,8 @@ U.useParallel = true;
 % Looser fmincon tolerances (faster, slightly less precise optima):
 % U.optimOptions = struct('StepTolerance',1e-8,'FunctionTolerance',1e-8);
 
-% ---- behaviour --------------------------------------------------------------
-% Fit Poisson and negative-binomial likelihoods to the moving average of span
-% smoothfactor1, as the toolbox did before (default: the raw counts):
-% U.countLikelihoodOnRawData = false;
-%
-% Fit every threshold from the common start set only:
-% U.continuationStart = false;
-%
-% More exploration in each bootstrap refit:
-% U.bootstrapStarts = 3;
-
-% ---- repeatable runs ----------------------------------------------------------
-% The random number generator is reset with this seed at the start of the fit
-% (once per area) and of the forecast, fit-plot and Rt scripts, so the same
-% call on the same files gives the same numbers again. The default is 1 since
-% revision l (it was empty before). Empty leaves the generator alone, so every
-% run draws new bootstrap data and forecast noise; the fit then still saves
-% the generator state with its results (see subepidemicSeed.m):
-% U.rngSeed = [];
-
-% ---- refits that cannot be simulated in a forecast ------------------------------
-% The forecast and Rt scripts extend every bootstrap refit past the
-% calibration window. A refit whose curve cannot be integrated that far is
-% left out with a warning, as long as the share left out for a ranked model
-% stays at or below this value (default 0.05); above it the script stops.
-% 0 stops at the first such refit; 1 stops only when none is left:
-% U.maxSkippedRefitFraction = 0;
-
-% ---- baseline of the forecast scores --------------------------------------------
-% With getperformance = 1 the forecast script also scores a flat baseline: the
-% mean of the last observations, repeated over the forecast period
-% (subepidemicBaselineForecast.m). Empty (the default) takes the last 7
-% observations of daily data (DT = 1) and the last one otherwise. Another
-% window:
-% U.baselineWindow = 14;
-
-% ---- weakly supported top models --------------------------------------------------
-% The fit reports the evidence ratio of each top-ranked model against ranked
-% model 1, exp(dAICc/2), and warns (SubEpiPredict:WeakTopModel) when it is at
-% least this value; default 100, an AICc difference of 9.2. Report only: the
-% top models are kept. Inf turns the warning off:
-% U.evidenceRatioLimit = 1000;
-
-% ---- start points of the first threshold --------------------------------------------
-% A fit of the screen without a solution of a previous onset threshold to
-% start from (the first threshold of each sweep) gets this many times
-% numstartpoints start points; default 3. 1 gives no extra start points:
-% U.firstThresholdStartFactor = 1;
-
-% ---- parameters that are not identified ------------------------------------------
-% A parameter whose 95% bootstrap interval covers at least this share of what
-% the search bounds allow is reported as not identified (warning
-% SubEpiPredict:NotIdentified); default 0.5. Inf turns the warning off:
-% U.notIdentifiedRatio = 0.8;
+% To use fresh random draws set U.rngSeed = [] above. The driver saves
+% the stream state. For more bootstrap searches increase U.bootstrapStarts.
+% The two warning thresholds flag weak model support and wide bootstrap
+% intervals. They do not filter ranks. See subepidemicIdentifiability.m.
 end

@@ -115,7 +115,7 @@ B=300; % number of bootstrap realizations to characterize parameter uncertainty
 
 npatches_fixed=2; % maximum number of subepidemics considered in epidemic trajectory fit
 
-topmodelsx=1; % Number of best fitting sub-epidemic models (based on AICc) that will be generated to derive ensemble models
+topmodelsx = 2; % Allow an equal-weight ensemble when both ranks qualify.
 
 if npatches_fixed==1  % if one sub-epidemic is employed, then there is only one model
     topmodelsx=1;

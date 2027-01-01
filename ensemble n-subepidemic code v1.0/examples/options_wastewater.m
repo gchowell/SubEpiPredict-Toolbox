@@ -42,7 +42,7 @@ caddate1='01-04-2024';  % string indicating the data file date stamp in format: 
 
 cadregion='USA'; % string indicating the geographic region of the time series contained in the file (e.g., Georgia, USA, World, Asia, Africa, etc.)
 
-caddisease='Wasterwater_viral_activity_level '; % string indicating the name of the disease related to the time series data
+caddisease='Wasterwater_viral_activity_level'; % string indicating the name of the disease related to the time series data
 
 datatype='cases'; % string indicating the nature of the data (e.g., cases, deaths, hospitalizations, etc)
 
@@ -58,7 +58,7 @@ end
 
 datevecfirst1=[2022 12 31]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
 
-datevecend1=[2023 01 04]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
+datevecend1 = [2024 01 04]; % This snapshot is the last available. Issue an unscored forecast.
 
 % <============================================================================>
 % <============================Adjustments to data =================================>

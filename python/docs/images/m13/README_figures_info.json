@@ -1,0 +1,134 @@
+{
+  "version": "2.3.0+m13",
+  "fitRunId": "04cad58dca8f44b3853405b6a33f7cf1",
+  "options": {
+    "cumulative1": 1,
+    "outbreakx": 52,
+    "caddate1": "05-11-2020",
+    "cadregion": "USA",
+    "caddisease": "coronavirus",
+    "datatype": "deaths",
+    "DT": 1,
+    "datevecfirst1": [
+      2020,
+      2,
+      27
+    ],
+    "datevecend1": [
+      2022,
+      5,
+      9
+    ],
+    "smoothfactor1": 7,
+    "calibrationperiod1": 90,
+    "method1": 3,
+    "dist1": 3,
+    "numstartpoints": 20,
+    "B": 40,
+    "npatches_fixed": 2,
+    "topmodelsx": 4,
+    "flag1": 1,
+    "onset_fixed": 0
+  },
+  "exportEnvironment": {
+    "python": "3.12.16",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "matplotlib": "3.10.8"
+  },
+  "verificationStable": false,
+  "verification": {
+    "stage": 2.0,
+    "nCandidate": 2.0,
+    "onset_thr": 534.634501689189,
+    "beforeAICc": 890.8059042494601,
+    "trialAICc": 894.6045423986247,
+    "beforeOnset": 21.257219871378492,
+    "trialOnset": 21.549793723827584,
+    "nActive": 2.0,
+    "valid": 1.0,
+    "improved": 0.0,
+    "stable": 0.0
+  },
+  "baselineMAE4": 63.5,
+  "fitSettings": {
+    "logScaleR": true,
+    "logScaleK": true,
+    "logScaleAlpha": true,
+    "rLB": null,
+    "rUB": null,
+    "pLB": null,
+    "pUB": null,
+    "aLB": null,
+    "aUB": null,
+    "KLB": null,
+    "KUB": null,
+    "legacyBounds": false,
+    "rUpperBoundFactor": 10,
+    "rBoundsByKernel": true,
+    "rRateBounds": [
+      0.001,
+      10.0
+    ],
+    "countLikelihoodOnRawData": true,
+    "dispersionMethod": "pearson",
+    "optimOptions": {},
+    "fitMaxAttempts": 3,
+    "useParallel": true,
+    "polish": true,
+    "polishGradientTol": 10,
+    "polishBudget": 100,
+    "agreementTol": 0.01,
+    "continuationStart": true,
+    "bootstrapStarts": 1,
+    "rngSeed": 1,
+    "maxSkippedRefitFraction": 0.05,
+    "baselineWindow": null,
+    "PIIscale": null,
+    "evidenceRatioLimit": 100,
+    "firstThresholdStartFactor": 3,
+    "adaptiveMultiStart": true,
+    "enhancedStarts": 60,
+    "adaptiveThreshold": true,
+    "plotThresholdSensitivity": true,
+    "refineMaxRounds": 10,
+    "refineMaxMinima": 3,
+    "refineAICcTol": 0.01,
+    "refineOnsetTol": 0.1,
+    "notIdentifiedRatio": 0.5
+  },
+  "AICc": [
+    890.8059042494601,
+    893.6629039901632,
+    895.5558239452398,
+    895.6430743851556
+  ],
+  "forecastDays": 30,
+  "forecastWeights": "equal",
+  "comparisonDays": 4,
+  "comparisonRules": [
+    [
+      -1,
+      "equal"
+    ],
+    [
+      1,
+      "akaike"
+    ],
+    [
+      2,
+      "inverse_calibration_wis"
+    ],
+    [
+      3,
+      "softmax_calibration_wis"
+    ]
+  ],
+  "forecastArchives": [
+    "runs/04cad58dca8f44b3853405b6a33f7cf1/forecast-2znpltz5",
+    "runs/04cad58dca8f44b3853405b6a33f7cf1/forecast-99y0qsm7",
+    "runs/04cad58dca8f44b3853405b6a33f7cf1/forecast-64eezgx4",
+    "runs/04cad58dca8f44b3853405b6a33f7cf1/forecast-svsv5ebc",
+    "runs/04cad58dca8f44b3853405b6a33f7cf1/forecast-ipez2jw0"
+  ]
+}

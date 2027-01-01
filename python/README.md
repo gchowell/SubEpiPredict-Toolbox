@@ -4,7 +4,7 @@
 
 SubEpiPredict fits overlapping sub-epidemics to an incidence series, ranks the candidate models by AICc, and forecasts from the top-ranked models and their ensembles. A parametric bootstrap captures uncertainty. Python functions follow the MATLAB names and argument order. The [main README](../README.md) covers the shared models, input files and scoring rules.
 
-[Quick start](#quick-start) · [Adaptive thresholds](#adaptive-thresholds) · [Reusing fits](#reusing-fits) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
+[Quick start](#quick-start) · [Bundled examples](#choose-a-bundled-example) · [Current figures](#current-us-example) · [Adaptive thresholds](#adaptive-thresholds) · [Reusing fits](#reusing-fits) · [MATLAB to Python](#matlab-to-python) · [Options and settings](#options-and-settings) · [Differences from MATLAB](#differences-from-matlab) · [Tests and validation](#tests-and-validation)
 
 For comparisons with other toolboxes, see [one-subepidemic validation](#one-subepidemic-validation), the [GrowthPredict guide](../docs/single-growth-validation.md) and the [benchmark of issued predictive medians](../docs/point-benchmark/README.md).
 
@@ -41,7 +41,7 @@ grid = {"adaptiveMultiStart": False, "adaptiveThreshold": False}
 sp.Run_Fit_subepidemicFramework(52, "05-11-2020", fit_settings=grid, output_dir="output-grid")
 ```
 
-Pass `fit_settings={"plotThresholdSensitivity": True}` to the default fit to export a two-panel PNG. To plot a saved profile, call `sp.plotThresholdSensitivity(fit.screen)` after the quick start, or pass an ABC MAT file or profile CSV. See the [examples and interpretation](../docs/adaptive-threshold.md).
+The quick start below requests a two-panel PNG when a local profile is available. To request it on any other asynchronous fit, pass `fit_settings={"plotThresholdSensitivity": True}`. To plot a saved profile, call `sp.plotThresholdSensitivity(fit.screen)` after the quick start, or pass an ABC MAT file or profile CSV. See the [examples and interpretation](../docs/adaptive-threshold.md).
 
 ## Quick start
 
@@ -50,18 +50,16 @@ Fit U.S. daily COVID-19 deaths to 11 May 2020 (column 52 of the bundled file) an
 ```python
 import subepipredict as sp
 
-areaColumn = 52
-origin = '05-11-2020'
-horizon = 4
-weightCode = -1
-
-runs = sp.Run_Fit_subepidemicFramework(areaColumn, origin)
+opts, forecast, settings = sp.example_settings()
+areaColumn, origin = opts.outbreakx, opts.caddate1
+runs = sp.Run_Fit_subepidemicFramework(options=opts, fit_settings=settings)
 fit = runs[0]
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(
-    areaColumn, origin, horizon, weightCode)
+    options=opts, options_forecast=forecast, fit_settings=settings)
+print(fit.archiveDir)
 ```
 
-The example fits a single component and screens 74 distinct thresholds for two components before the additional searches. It then bootstraps the four highest-ranked fits. The number of extra searches depends on the data, so runtime can vary. See [parallel runs](#options-and-settings) for an example using worker processes. Results go to `./output` under the current working directory.
+The example fits a single component and screens 74 distinct thresholds for two components before the additional searches. It requests 40 bootstrap refits for each of the four highest-ranked models. This demonstration budget keeps the quick start manageable. Increase `B` and check the stability of interval limits before drawing scientific conclusions. The number of extra searches depends on the data, so runtime can vary. See [parallel runs](#options-and-settings) for an example using worker processes. Results go to `./output` under the current working directory.
 
 ### Inspect the winning fit
 
@@ -89,44 +87,66 @@ assert forecast[-4:, names.index('data')].tolist() == [1589, 1735, 1773, 1665]
 assert abs(baseline[0] - 63.5) < 1e-8
 ```
 
-The other functions follow the main README:
-
-```python
-sp.plotFit_subepidemicFramework(areaColumn, origin)       # parameter tables, PII, figures 301-305 and 400
-sp.plotRankings_subepidemicFramework(areaColumn, origin)  # figures 99 and 100
-sp.plotReproductionNumber(areaColumn, origin)             # Rt of the ranked models
-R = sp.subepidemicRollingForecast(['04-20-2020', '04-27-2020', '05-11-2020'], 4, 52, -1, 'quiet', True)
-sp.plot_nsubepidemic(1, [0.18, 0.18, 0.18], [0.98, 0.98, 0.98], None, [10000, 5000, 1000], 3, 100, 1, 220, 0)
-```
-
-Figures are numbered as in MATLAB and are not shown by the functions. To see or keep them:
+The example below saves the ranking figure before the next plotting call closes it.
 
 ```python
 import matplotlib.pyplot as plt
 
+sp.plotFit_subepidemicFramework(areaColumn, origin)       # parameter tables and PII
+sp.plotRankings_subepidemicFramework(areaColumn, origin)
 plt.figure(100).savefig('ranking_profiles.png', dpi=150)
-plt.show()                                   # in an interactive session
+sp.plotReproductionNumber(areaColumn, origin)
 ```
 
-<p align="center">
-  <img src="docs/images/ranking_profiles.png" alt="Four ranked two-sub-epidemic models of the quick start: components, their sum and the data" width="100%">
-</p>
+For optional rolling evaluation across three forecast dates, use a separate output directory.
 
-*Figure 100 shows the four highest-ranked fits on the original grid under revision `m5`. Red and blue curves show the two components, the black curve shows their sum, and circles mark observed deaths. The [reference table](docs/validation/quickstart_python_m5.csv) gives the onset threshold, AICc and parameter estimates for each rank.*
+```python
+R = sp.subepidemicRollingForecast(
+    ['04-20-2020', '04-27-2020', '05-11-2020'], 4, 52, 'equal',
+    options=opts, fit_settings=settings, quiet=True, output_dir="output-rolling")
+print(R.archiveDir)
+```
 
-<p align="center">
-  <img src="docs/images/ensembles.png" alt="Ensemble forecasts of the quick-start fit, 30 days ahead" width="100%">
-</p>
+### Current U.S. example
 
-*Figure 500 shows 30-day forecasts from equal-weight ensembles of the `m5` grid fits. The red line marks the predictive median and the gray band covers the central 95% of predictions. Black circles show the fitting data and red circles show later observations. To generate this view, run `sp.plotForecast_subepidemicFramework(52, '05-11-2020', 30, -1)` after fitting.*
+These figures come from a Python `m13` run with seed 1. The four highest-ranked models each have two components. See the [ranked estimates](docs/validation/quickstart_python_m13.csv) and [run settings](docs/images/m13/README_figures_info.json).
 
-The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
+**Optimization warning.** The independent search at the selected threshold returned AICc 894.605, compared with 890.806 for the retained solution. The difference exceeded the 0.1 tolerance. The toolbox kept the better solution and recorded `verificationStable = false`. Treat the panels as a worked example and check optimization stability before interpreting individual components.
 
-To generate all six under `m13` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+![Four ranked U.S. fits with two component trajectories, their sum and observed deaths](docs/images/m13/ranking_profiles.png)
+
+*The component curves can differ even when their sums are similar. The [model fits and residuals](docs/images/m13/model_fit.png), [rank-one parameter distributions](docs/images/m13/parameters.png) and [AICc rankings](docs/images/m13/rankings.png) show the same run.*
+
+![Local AICc sensitivity to the cumulative activation threshold and second onset date](docs/images/m13/threshold-sensitivity.png)
+
+*Within the best local search, the second onset moved from day 24.72 to day 21.26 and AICc fell by 1.33. The 15 evaluations precede the independent verification. The dashed line is a visual guide. This profile does not define an onset confidence interval.*
+
+![Equal-weight U.S. forecasts for the next 30 days with two, three or four ranked members](docs/images/m13/ensembles.png)
+
+*The red line is the predictive median. The gray band covers the central 95% of predictive draws. Black circles mark calibration observations and red circles mark later observations. Compare the [individual forecasts](docs/images/m13/ranked_forecasts.png) and the separate [four-day ensemble scores](docs/images/m13/ensemble_scores_4day.csv).*
+
+For these four held-out days, each of the 12 ensembles covered one of four observations with its 95% prediction interval. Relative WIS ranged from 4.48 to 4.99, so the seven-day mean baseline performed better at this origin. Use several origins to assess forecast performance across dates.
+
+### Rebuild the current figures
+
+From the `python` folder, run the following command to fit the U.S. example and generate a separate set of figures. Omit `--parallel` for a serial run. The script reuses a complete fit if its settings, revision and calibration snapshot match.
 
 ```bash
-python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
+python -m subepipredict.make_readme_figures --parallel
 ```
+
+The default destination is `output-reference/images/`. Use `--output` to change the fit and report directory or `--images` to choose where the figures go. The figure folder includes the six plot types above, a local threshold sensitivity panel, a four-day comparison in PNG and PDF when all rules can be scored, `README_figures_info.json` and `ensemble_scores_4day.csv`. Check the independent optimization flag (`verificationStable`) before interpreting the fit.
+
+The CSV compares equal, Akaike, inverse calibration WIS and softmax calibration WIS weights over May 12–15, 2020, with two, three and four members. Each call uses the same saved ranks and forecast seed. Weights use only calibration information. The table marks WIS rules as skipped if any calibration WIS is missing, nonfinite or nonpositive. The 30-day plots keep equal weights. A single forecast origin illustrates the workflow and cannot establish the best weighting rule across outbreaks.
+
+To reproduce the [forecast comparison](docs/images/m13/forecast_comparison.png) and the [six additional optimization checks](docs/validation/winner_checks_m13.csv) from the completed quick-start fit, run the commands below. Omit `--parallel` if you fitted serially.
+
+```bash
+python -m subepipredict.plot_example_scores
+python docs/validation/check_example_winner.py --parallel
+```
+
+The first script uses the matched forecast archives to draw a PNG and PDF. The second writes `output-reference/winner_checks.csv` and keeps the original run intact. Choose a fresh `--csv` path to repeat it. The checks use seeds 2, 5 and 11 with 60 and 180 starts at the selected threshold. Five of six agreed within tolerance. Seed 5 at 180 starts reached the higher AICc. Each budget draws a new Latin hypercube, so the two searches use different starting points.
 
 ### Your own data
 
@@ -149,7 +169,7 @@ sp.plotForecast_subepidemicFramework(options=opts)
 | `Run_Fit_subepidemicFramework(52, '05-11-2020')` | `sp.Run_Fit_subepidemicFramework(52, '05-11-2020')` |
 | `[ranked, ens, base, byH] = plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)` | `ranked, ens, base, byH = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)` |
 | an empty argument `[]` | `None` |
-| copy `examples/options_mpx.m` over `options.m` | `options=sp.options_mpx` |
+| `runSubEpiExample('mpx')` | `sp.example_settings(sp.options_mpx)` followed by the [fit and forecast calls](#choose-a-bundled-example) |
 | edit `options.m` | `options=sp.options().replace(B=100, npatches_fixed=3)` |
 | edit `options_forecast.m`, `options_Rt.m` | `options_forecast=sp.options_forecast().replace(...)`, `options_Rt=sp.options_Rt().replace(...)` |
 | edit `options_fit_settings.m` | `fit_settings={'KUB': 5e6, 'useParallel': True}` |
@@ -169,14 +189,51 @@ The `legacy` folder and `xticklabel_rotate.m` are not ported: nothing calls the 
 
 Annual ranked and ensemble forecast CSVs use the calendar year as their target key. Both forecast-only and scored trajectory filenames include the horizon. Annual quantile CSVs include the calendar year after the quantile columns.
 
-For the Singapore SARS example, `sp.options_SARSsingapore2003()` fits the full 70 days through May 5, 2003. The four following days have no observations in the archive. To evaluate an earlier forecast against observed cases, fit through April 21 and verify April 22–25 (2, 1, 1 and 1).
+### Choose a bundled example
+
+`sp.example_settings` pairs a dataset with its forecast and fit settings. Pass the preset function without parentheses. The example enables seeded adaptive multistart and winner verification. It also requests local onset refinement and sensitivity plots for asynchronous models. The ordinary driver defaults are unchanged.
 
 ```python
-sars = sp.options_SARSsingapore2003()
-sp.Run_Fit_subepidemicFramework(1, "04-21-2003", options=sars)
+import subepipredict as sp
+
+opts, forecast, settings = sp.example_settings(sp.options_mpx)
+run = dict(options=opts, fit_settings=settings, output_dir="output-mpx")
+fit = sp.Run_Fit_subepidemicFramework(**run)[0]
+sp.plotFit_subepidemicFramework(**run)
 ranked, ensembles, baseline, by_horizon = sp.plotForecast_subepidemicFramework(
-    1, "04-21-2003", 4, -1, options=sars
-)
+    options_forecast=forecast, **run)
+```
+
+| Preset | Observations used for fitting | Forecast |
+|---|---:|---|
+| Default U.S. deaths | 75 available, 90 requested | 4 days, equal weights |
+| `options_covid` | 75 available, 90 requested | 30 days, Akaike weights and rank-specific Pearson dispersion for least squares |
+| `options_tutorial` | 75 available, 90 requested | 4 days, equal weights, least squares with normal noise |
+| `options_mpx` | 28 weeks | 4 weeks, inverse calibration WIS |
+| `options_covid_wastewater` | 49 weeks | 4 weeks, softmax calibration WIS |
+| `options_yearly` | 28 relabeled mpox observations | 4 annual steps, equal weights, demonstration dates |
+| `options_measles_SC` | 21 weeks | 4 weeks, unscored, simultaneous onsets |
+
+**Use the mpox examples to check the software.** In both the weekly series and the relabeled annual series, all 30 post-origin increments equal 10. Their scores illustrate calendar alignment and scoring mechanics. For a historical forecast evaluation, use the [U.S. daily example](#quick-start) or the [Singapore SARS holdout](#score-a-singapore-sars-holdout).
+
+The longer mpox, annual demonstration and COVID-19 wastewater windows let the two-component asynchronous generalized logistic model qualify for finite AICc. With 10 observations and a fixed initial value, the effective sample size is 9. That leaves a zero denominator in the small-sample correction for 8 fitted parameters. The synchronous measles example uses all available weeks and skips onset refinement.
+
+Other datasets have no later observations in the supplied archive. Their paired forecast settings disable scoring and request four steps with equal weights, except for Uganda Ebola, which requests 30 daily steps and two ranks. See the [full example list](../ensemble%20n-subepidemic%20code%20v1.0/examples/README.md). An ensemble requires at least two retained models.
+
+### Score a Singapore SARS holdout
+
+`sp.options_SARSsingapore2003()` covers the full 70 days through May 5, 2003. For the historical forecast, use the earlier 56-day snapshot and reserve April 22 through May 5 for scoring.
+
+```python
+import subepipredict as sp
+
+sars, forecast, settings = sp.example_settings(sp.options_SARSsingapore2003)
+run = dict(options=sars.replace(caddate1="04-21-2003"), fit_settings=settings,
+           output_dir="output-sars")
+sp.Run_Fit_subepidemicFramework(**run)
+ranked, ensembles, baseline, by_horizon = sp.plotForecast_subepidemicFramework(
+    options_forecast=forecast.replace(getperformance=1, forecastingperiod=14), **run)
+assert abs(baseline[0] - 2.0714285714285716) < 1e-8
 ```
 
 `sp.options()` returns the quick-start settings of `options.m` as an object; `sp.options_covid`, `options_tutorial`, `options_SARSsingapore2003`, `options_ebolaCongo1995`, `options_ebolaUganda2022`, `options_videoYoutube_Faded`, `options_videoYoutube_Uptown_Funk`, `options_mpx`, `options_measles_SC`, `options_acutelunginjury`, `options_covid_wastewater`, `options_wastewater`, `options_copd`, `options_diabetes` and `options_yearly` are the files of `examples/`, and `options_forecast_covid`, `options_forecast_ebola_uganda2022`, `options_forecast_wastewater` their forecast settings. The rules of `options.m` are applied whenever an object is made or changed: `dist1` follows `method1` for methods 1, 3, 4 and 5; `topmodelsx` is 1 with one sub-epidemic and at most `npatches_fixed` with `onset_fixed = 1`.
@@ -284,7 +341,7 @@ For the empirical negative binomial case alone, use `--case 0,2`. The [MATLAB an
 
 ### Reference fit and MATLAB comparison
 
-The six Python figures use fit revision `m5` with the bundled U.S. series (column 52), through May 11, 2020. The fit used raw counts, the generalized logistic growth equation, conditional negative-binomial estimation (`method1 = dist1 = 3`), seed 1, 20 starts per standard search and 40 bootstrap refits per rank. The four-day quick start and the 30-day equal-weight figure forecast use the same fits.
+The [six archived Python figures](docs/images/) use fit revision `m5` with the bundled U.S. series (column 52), through May 11, 2020. The fit used raw counts, the generalized logistic growth equation, conditional negative-binomial estimation (`method1 = dist1 = 3`), seed 1, 20 starts per standard search and 40 bootstrap refits per rank. The four-day quick start and the 30-day equal-weight figure forecast use the same fits.
 
 | Rank | Components | Onset threshold | AICc |
 |---:|---:|---:|---:|
@@ -305,7 +362,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m13`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m12.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+The comparison requires `--output` so that it uses a verified local fit with the current settings. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m13.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

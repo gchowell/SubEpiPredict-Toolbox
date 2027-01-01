@@ -57,7 +57,7 @@ datevecend1=[2023 07 20]; % date of the most recent data file in format [year_nu
 
 smoothfactor1=1; % <smoothfactor1>-day rolling average smoothing of the case series (smoothfactor1=1 indicates no smoothing)
 
-calibrationperiod1=10; % calibrates model using the most recent <calibrationperiod1> data points where <calibrationperiod> does not exceed the length of the time series data otherwise it will use the maximum length of the data
+calibrationperiod1 = 28; % Full snapshot for comparing one and two delayed GLMs by AICc.
 
 % <=============================================================================>
 % <=========================== Statistical method ==============================>

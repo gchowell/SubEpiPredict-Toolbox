@@ -58,7 +58,7 @@ end
 
 datevecfirst1=[2022 08 01]; % 3-value date vector that specifies the date corresponding to the first data point in time series data in format: [yyy mm dd]. 
 
-datevecend1=[2022 08 01]; % 3-value date vector that specifies the date of the most recent data file in format: [yyy mm dd].  This data file is used to assess forecast performance.
+datevecend1 = [2022 12 07]; % This snapshot is the last available. Issue an unscored forecast.
 
 % <============================================================================>
 % <============================Adjustments to data =================================>

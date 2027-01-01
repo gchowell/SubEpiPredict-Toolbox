@@ -24,4 +24,5 @@ weight_type1 = 1; % Type of weighting for the ensemble model:
 % -1 = Equal weighting from the top models.
 %  0 = Same as 1. It used to be 1/AICc, which is not a weight; the code now warns and uses Akaike weights.
 %  1 = Weighted ensemble based on relative likelihood (Akaike weights).
-%  2 = Weighted ensemble based on the Weighted Interval Score of the calibration period (WISC).
+%  2 = Inverse calibration WIS.
+%  3 = Softmax of calibration WIS, scaled by its median.

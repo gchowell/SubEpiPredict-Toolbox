@@ -74,7 +74,7 @@ if len(fit.screen.refinementSummary):
 
 ### Automatic export
 
-Enable `plotThresholdSensitivity` and leave `adaptiveThreshold` on. Each newly saved screen with at least one local profile writes a PNG ending in `-thresholdSensitivity.png` alongside the ABC file. This works with interactive plotting disabled. The export closes its own figure, so subsequent forecast or bootstrap plots cannot remove the image. In Python, `fit.screen.sensitivityFile` gives the path or `None`.
+The MATLAB examples enable `plotThresholdSensitivity` and `adaptiveThreshold`. In Python, `sp.example_settings()` enables both for the U.S. example. Each newly saved screen with at least one local profile writes a PNG ending in `-thresholdSensitivity.png` alongside the ABC file. This works with interactive plotting disabled. The export closes its own figure, so subsequent forecast or bootstrap plots cannot remove the image. In Python, `fit.screen.sensitivityFile` gives the path or `None`.
 
 Plotting alone never activates the adaptive search. The plot setting is excluded from fit signatures and changing it does not refit a cached rolling forecast. Plot the existing ABC file directly in that case. When a new screen replaces the same ABC file, its previous automatically generated PNG is replaced or removed. Keep other exports under distinct filenames. If graphics export fails, the toolbox warns and keeps the numerical fit.
 
@@ -115,7 +115,7 @@ Refit before forecasting after upgrading to m13 or changing search settings. Com
 
 ### MATLAB
 
-To make the defaults explicit and export the figure, add these lines after `U = struct();` in `options_fit_settings.m`.
+The shipped `options_fit_settings.m` already includes these assignments. If you maintain your own override file, check the values before fitting.
 
 ```matlab
 U.adaptiveMultiStart = true;
@@ -133,15 +133,16 @@ assert(area==52 && strcmp(stamp,'05-11-2020') && strcmp(region,'USA') && ...
        strcmp(disease,'coronavirus') && strcmp(measure,'deaths'), ...
        'Use the options.m in the original MATLAB folder of this release.')
 if ~isfolder('output'), mkdir('output'); end
-Run_Fit_subepidemicFramework(52,'05-11-2020')
-files = dir(fullfile('output','ABC-ensem-*-state-52-05-11-2020-*.mat'));
+fit = Run_Fit_subepidemicFramework(52,'05-11-2020');
+assert(fit.success, 'The U.S. fit was skipped.')
+files = dir(fullfile(fit.archiveDir,'ABC-ensem-*-state-52-05-11-2020-*.mat'));
 assert(numel(files)==1,'Select one ABC file for this origin and configuration.')
 S = load(fullfile(files(1).folder,files(1).name));
 disp(S.coarseRMSES(1,:))
 disp(full(S.RMSES(1,:)))
 disp(array2table(S.multiStartDiagnostics,'VariableNames',S.multiStartDiagnosticsColumns))
 disp(array2table(S.refinementSummary,'VariableNames',S.refinementSummaryColumns))
-[ranked,ensembles,baseline,byHorizon] = plotForecast_subepidemicFramework(52,'05-11-2020',4,-1);
+[ranked,ensembles,baseline,byHorizon] = plotForecast_subepidemicFramework(52,'05-11-2020',4,-1,fit.runId);
 ```
 
 ### Python
@@ -201,7 +202,7 @@ For simulation studies, retain the stop codes and prespecify a larger round budg
 | `refineMaxRounds` | 10 | Maximum bisection rounds per minimum. |
 | `refineAICcTol` | 0.01 | Maximum improvement in a round for early stopping. |
 | `refineOnsetTol` | 0.1 | Maximum shift in last activation time from the previous center across all probes in the round. |
-| `plotThresholdSensitivity` | false | Export a PNG for the best local profile. |
+| `plotThresholdSensitivity` | false in the library, true in the MATLAB examples and asynchronous Python presets | Export a PNG for the best local profile when available. |
 
 With the defaults, selecting *k* candidates adds *k* + 1 batches of 60 random starts, including the final verification batch. Each batch also includes the standard seed and drops duplicate vectors. Separately, refinement allows up to 60 new threshold fits per eligible component count (3 minima × 10 rounds × 2 probes). These fits use nearby solutions as starting points. They do not each draw 60 new starts.
 

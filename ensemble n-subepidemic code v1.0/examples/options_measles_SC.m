@@ -125,7 +125,7 @@ end
 
 % Dates corresponding to the time series
 datevecfirst1 = [2025 09 21]; % Date of the first data point [yyyy mm dd]
-datevecend1 = [2026 02 08];   % Most recent data file date [yyyy mm dd]
+datevecend1 = [2026 02 13]; % This snapshot is the last available. Issue an unscored forecast.
 
 % <============================================================================>
 % <============================ Data Adjustments ==============================>
@@ -133,7 +133,7 @@ datevecend1 = [2026 02 08];   % Most recent data file date [yyyy mm dd]
 % Smoothing and calibration settings for time series data.
 
 smoothfactor1 = 1;      % Moving average smoothing span (1=no smoothing)
-calibrationperiod1 = 10; % Number of most recent data points used for calibration
+calibrationperiod1 = 21; % Full snapshot for comparing one and two synchronous GLMs by AICc.
 % If calibration period exceeds the time series length, the maximum length is used.
 
 % <============================================================================>

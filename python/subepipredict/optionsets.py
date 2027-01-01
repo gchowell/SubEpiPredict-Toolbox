@@ -209,8 +209,8 @@ def options_Rt():
 
 
 def options_covid():
-    """``examples/options_covid.m``: the quick-start data fitted by least squares."""
-    return Options(method1=0, dist1=0)
+    """``examples/options_covid.m``: least squares with rank-specific Pearson dispersion."""
+    return Options(method1=0, dist1=2)
 
 
 def options_tutorial():
@@ -232,7 +232,7 @@ def options_ebolaCongo1995():
     """``examples/options_ebolaCongo1995.m``: Ebola cases, Congo (daily, negative binomial)."""
     return Options(
         cumulative1=0, outbreakx=1, caddate1="12-07-2022", cadregion="Congo", caddisease="Ebola",
-        datatype="cases", DT=1, datevecfirst1=[2022, 8, 1], datevecend1=[2022, 8, 1], smoothfactor1=1,
+        datatype="cases", DT=1, datevecfirst1=[2022, 8, 1], datevecend1=[2022, 12, 7], smoothfactor1=1,
         calibrationperiod1=129, method1=3, dist1=3, numstartpoints=20, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
@@ -243,7 +243,7 @@ def options_ebolaUganda2022():
     return Options(
         cumulative1=0, outbreakx=1, caddate1="11-12-2022", cadregion="Uganda", caddisease="Ebola",
         datatype="cases", DT=1, datevecfirst1=[2022, 8, 8], datevecend1=[2022, 11, 12], smoothfactor1=1,
-        calibrationperiod1=97, method1=3, dist1=3, numstartpoints=30, B=300, npatches_fixed=2, topmodelsx=1,
+        calibrationperiod1=97, method1=3, dist1=3, numstartpoints=30, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
@@ -252,7 +252,7 @@ def options_videoYoutube_Faded():
     """``examples/options_videoYoutube_Faded.m``: YouTube views of *Faded* (daily, least squares)."""
     return Options(
         cumulative1=0, outbreakx=1, caddate1="03-26-2020", cadregion="World", caddisease="video_Faded",
-        datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2022, 5, 9], smoothfactor1=7,
+        datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2020, 3, 26], smoothfactor1=7,
         calibrationperiod1=86, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=6, topmodelsx=4,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
@@ -262,7 +262,7 @@ def options_videoYoutube_Uptown_Funk():
     """``examples/options_videoYoutube_Uptown_Funk.m``: YouTube views of *Uptown Funk* (daily, least squares)."""
     return Options(
         cumulative1=0, outbreakx=1, caddate1="04-25-2020", cadregion="World", caddisease="video_UptownFunk",
-        datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2022, 5, 9], smoothfactor1=7,
+        datatype="views", DT=1, datevecfirst1=[2020, 1, 1], datevecend1=[2020, 4, 25], smoothfactor1=7,
         calibrationperiod1=116, method1=0, dist1=0, numstartpoints=20, B=300, npatches_fixed=6, topmodelsx=4,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
@@ -273,7 +273,7 @@ def options_mpx():
     return Options(
         cumulative1=1, outbreakx=1, caddate1="11-16-2022", cadregion="USA", caddisease="monkeypox",
         datatype="cases", DT=7, datevecfirst1=[2022, 5, 10], datevecend1=[2023, 7, 20], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=2, topmodelsx=2,
+        calibrationperiod1=28, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
@@ -282,8 +282,8 @@ def options_measles_SC():
     """``examples/options_measles_SC.m``: measles cases, South Carolina 2026 (weekly, synchronous onsets)."""
     return Options(
         cumulative1=0, outbreakx=1, caddate1="02-13-2026", cadregion="SC", caddisease="measles",
-        datatype="cases", DT=7, datevecfirst1=[2025, 9, 21], datevecend1=[2026, 2, 8], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=20, B=40, npatches_fixed=2, topmodelsx=2,
+        datatype="cases", DT=7, datevecfirst1=[2025, 9, 21], datevecend1=[2026, 2, 13], smoothfactor1=1,
+        calibrationperiod1=21, method1=0, dist1=0, numstartpoints=20, B=40, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=1,
     )  # fmt: skip
 
@@ -303,7 +303,7 @@ def options_covid_wastewater():
     return Options(
         cumulative1=0, outbreakx=4, caddate1="12-03-2022", cadregion="USA", caddisease="coronavirus",
         datatype="wastewater", DT=7, datevecfirst1=[2022, 1, 1], datevecend1=[2024, 10, 12], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=30, B=300, npatches_fixed=2, topmodelsx=3,
+        calibrationperiod1=49, method1=0, dist1=0, numstartpoints=30, B=300, npatches_fixed=2, topmodelsx=3,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
@@ -313,7 +313,7 @@ def options_wastewater():
     return Options(
         cumulative1=0, outbreakx=1, caddate1="01-04-2024", cadregion="USA",
         caddisease="Wasterwater_viral_activity_level", datatype="cases", DT=7, datevecfirst1=[2022, 12, 31],
-        datevecend1=[2023, 1, 4], smoothfactor1=1, calibrationperiod1=40, method1=0, dist1=0, numstartpoints=20,
+        datevecend1=[2024, 1, 4], smoothfactor1=1, calibrationperiod1=40, method1=0, dist1=0, numstartpoints=20,
         B=300, npatches_fixed=3, topmodelsx=4, flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
@@ -343,7 +343,7 @@ def options_yearly():
     return Options(
         cumulative1=1, outbreakx=1, caddate1="07-20-2049", cadregion="USA", caddisease="monkeypox",
         datatype="cases", DT=365, datevecfirst1=[2022, 7, 20], datevecend1=[2079, 7, 20], smoothfactor1=1,
-        calibrationperiod1=10, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=2, topmodelsx=2,
+        calibrationperiod1=28, method1=0, dist1=0, numstartpoints=10, B=300, npatches_fixed=2, topmodelsx=2,
         flag1=GLM, onset_fixed=0,
     )  # fmt: skip
 
@@ -361,3 +361,32 @@ def options_forecast_ebola_uganda2022():
 def options_forecast_wastewater():
     """``examples/options_forecast_wastewater.m``: horizon 4, not scored, equal weights."""
     return ForecastOptions(getperformance=0, deletetempfiles=1, forecastingperiod=4, weight_type1=-1)
+
+
+def example_settings(preset=options, *, parallel=False):
+    """Return the bundled options, forecast options and fit overrides for a preset.
+
+    Pass a function such as ``sp.options_mpx``. Use the same options and fit
+    settings for fitting and reporting. The complete Singapore series is
+    forecast-only. Use the separate April 21 example to evaluate a holdout.
+    """
+    o = preset()
+    if preset is options_covid:
+        f = options_forecast_covid()
+    elif preset is options_ebolaUganda2022:
+        f = options_forecast_ebola_uganda2022()
+    elif preset is options_wastewater:
+        f = options_forecast_wastewater()
+    elif preset is options_mpx:
+        f = ForecastOptions(weight_type1="inverse_calibration_wis")
+    elif preset is options_covid_wastewater:
+        f = ForecastOptions(weight_type1="softmax_calibration_wis")
+    elif preset in (options, options_tutorial, options_yearly):
+        f = options_forecast()
+    else:
+        # These presets end at their last available observation.
+        f = ForecastOptions(getperformance=0)
+    delayed = o.npatches_fixed > 1 and o.onset_fixed == 0
+    settings = dict(useParallel=parallel, rngSeed=1, adaptiveMultiStart=True,
+                    adaptiveThreshold=delayed, plotThresholdSensitivity=delayed)
+    return o, f, settings

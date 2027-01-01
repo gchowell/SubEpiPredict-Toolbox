@@ -6,7 +6,7 @@ SubEpiPredict fits epidemic curves and produces short-term probabilistic forecas
 
 The MATLAB folder keeps its historical name, `ensemble n-subepidemic code v1.0`.
 
-[Quick start](#quick-start) · [Singapore SARS forecast](#score-a-historical-singapore-sars-forecast) · [Run regression tests](#run-regression-tests) · [Search settings](#adaptive-search) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
+[Quick start](#quick-start) · [Example settings][examples] · [Regenerate figures](#regenerating-the-figures) · [Singapore SARS forecast](#score-a-historical-singapore-sars-forecast) · [Run regression tests](#run-regression-tests) · [Search settings](#adaptive-search) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
 **Refit saved models when upgrading to m13.** Keep m12 files in a separate directory. The new revision preserves component constraints and excludes unused parameters. Use the [run archives](#output-files) for sensitivity comparisons.
 
@@ -36,7 +36,7 @@ if ~isfolder('output'), mkdir('output'); end
 which options -all
 ```
 
-The first result should be the toolbox's own `options.m`. Fitting uses Optimization Toolbox (`fmincon`), Global Optimization Toolbox (`MultiStart`), and Statistics and Machine Learning Toolbox. Parallel Computing Toolbox is optional. The shipped settings request a parallel pool and fall back to serial fitting if the pool cannot start. To select serial fitting directly, set `U.useParallel = false;` in [options_fit_settings.m][overrides]. The [figure settings](docs/images/README_figures_info.txt) record the MATLAB release and fitting method used for the bundled figures.
+The first result should be the toolbox's own `options.m`. Fitting uses Optimization Toolbox (`fmincon`), Global Optimization Toolbox (`MultiStart`), and Statistics and Machine Learning Toolbox. Parallel Computing Toolbox is optional. The shipped settings request a parallel pool and fall back to serial fitting if the pool cannot start. To select serial fitting directly, set `U.useParallel = false;` in [options_fit_settings.m][overrides]. Run `testExamplePresets()` to check all 16 configurations without starting the optimizer. See the [example settings][examples] for forecast horizons and data availability.
 
 ### 2. Fit and forecast
 
@@ -46,9 +46,10 @@ origin = '05-11-2020';    % Last day used for fitting
 horizon = 4;              % Four daily observations beyond the origin
 weightCode = -1;          % Equal ensemble weights
 
-Run_Fit_subepidemicFramework(areaColumn, origin);
-[ranked, ensembles, baseline, byHorizon] = ...
-    plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode);
+fit = Run_Fit_subepidemicFramework(areaColumn, origin);
+assert(fit.success, 'Fit skipped. %s', fit.reason)
+[ranked, ensembles, baseline, byHorizon, atLead, forecastDir] = ...
+    plotForecast_subepidemicFramework(areaColumn, origin, horizon, weightCode, fit.runId);
 ```
 
 The first run fits the models and writes a completion record. The default adaptive search takes longer than a grid-only fit. Once the [fit driver][fit-driver] finishes, you can change the horizon or weighting scheme and run the forecast again. Refit after changing the calibration data or search settings.
@@ -64,7 +65,7 @@ The ranked forecast CSV contains the calibration observations followed by the fo
 ```matlab
 file = ['ranked(1)-onsetfixed-0-flag1-1-method-3-dist-3-horizon-4-' ...
         'daily-coronavirus-deaths-USA-area-52-05-11-2020.csv'];
-forecast = readtable(fullfile('output', file));
+forecast = readtable(fullfile(forecastDir, file));
 targets = forecast(end-horizon+1:end, :);
 disp(targets)
 assert(isequal(targets.data, [1589; 1735; 1773; 1665]))
@@ -83,19 +84,45 @@ disp(array2table(fourDay, 'VariableNames', ...
 
 Code `0` is the baseline, `1` is the best AICc-ranked fit, and `102` is the ensemble of ranks 1 and 2. Ranking uses the calibration period. The scores above use the subsequent four days.
 
-![Four ranked fits to U.S. daily deaths, with bootstrap simulations, component trajectories, and residuals](docs/images/model_fit.png)
+### What happened at this forecast origin?
 
-*These [MATLAB reference fits](docs/images/README_figures_info.txt) used the original grid under revision `m5`. All four models have two components. Their onset thresholds differ, and the components peak at different times even where the total fits look similar. Run `plotFit_subepidemicFramework(areaColumn, origin)` to inspect these panels and write the parameter diagnostics.*
+![Four-day U.S. forecast, subsequent deaths, seven-day mean and twelve relative WIS comparisons](python/docs/images/m13/forecast_comparison.png)
+
+In the [Python m13 run](python/README.md#current-us-example), the predictive median of the four-member equal-weight ensemble fell from 1,223 to 1,040.5 deaths per day. The observations stayed above that forecast on all four days. Only May 12 fell within its 95% prediction interval. The seven-day mean gave a lower WIS than every ensemble at this origin. Use [rolling origins](#rolling-origin-evaluation) to compare rules over multiple dates.
+
+[Four-day scores](python/docs/images/m13/ensemble_scores_4day.csv) · [Figure PDF](python/docs/images/m13/forecast_comparison.pdf) · [Fit settings](python/docs/images/m13/README_figures_info.json) · [Archived MATLAB grid fit](docs/images/model_fit.png)
 
 ### How sensitive is the second onset?
 
-In the archived m7 U.S. example, a local search between grid points moved the estimated second onset **3.47 days earlier**, from day 24.73 to day 21.26. AICc fell by **1.33**. Day 0 is the first observation.
+![Local sensitivity of the two-component U.S. model to its activation threshold and onset time](python/docs/images/m13/threshold-sensitivity.png)
 
-![Local search for a two-component U.S. fit. The selected threshold falls from 1140.55 to 534.63 and the estimated second onset moves from day 24.73 to day 21.26.](docs/images/threshold-sensitivity.png)
+In this Python run, refining one local minimum moved the second onset from day 24.72 to day 21.26 and reduced AICc by 1.33. Day 0 is the first observation. Both panels show the same local search. The dashed line at ΔAICc = 2 is a guide. The profile does not provide a confidence interval.
 
-*The square marks the original grid fit and the diamond marks the selected fit. Both panels show the same 15 evaluations. The dashed line at ΔAICc = 2 is a visual guide. The profile describes one local search and does not give a confidence interval for onset.*
+**The independent check raised an optimization warning.** With the selected threshold held at 534.63, the independent search returned AICc 894.605 versus 890.806 for the retained fit. Five of [six additional checks](python/docs/validation/winner_checks_m13.csv) met the agreement criteria. Each check used a fresh set of starts at this threshold. They did not repeat the threshold selection or establish that the components are unique.
 
-The [Python validation example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) uses two archived grid fits. It illustrates one local search. A new fit can select a different region. To save the figure for a new MATLAB fit, set `U.plotThresholdSensitivity = true;` in [options_fit_settings.m][overrides] before fitting. [Plot the example without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting) · [Fit the U.S. example](docs/adaptive-threshold.md#fit-the-us-example)
+The MATLAB example saves the sensitivity PNG when a local profile exists. [Plot a historical profile without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting) · [Fit the U.S. example](docs/adaptive-threshold.md#fit-the-us-example)
+
+## Run another bundled example
+
+Use the [example runner][example-runner] from the MATLAB code folder. Each full run keeps local copies of its settings and inputs. Calls with `'check'` validate the data, calibration window and targets without optimization.
+
+```matlab
+C = runSubEpiExample('covid_wastewater','check');
+disp([datevec(C.dates) C.observed])
+R = runSubEpiExample('covid_wastewater');
+disp(R.summary)
+disp(R.forecastDir)
+```
+
+| Example | What to examine |
+|---|---|
+| `covid` | Least squares with rank-specific Pearson dispersion, 30-day forecast and Akaike weighting |
+| `covid_wastewater` | 49 weekly observations and softmax calibration WIS weights |
+| `mpx` and `yearly` | Weekly or annual alignment and scoring. All supplied follow-up increments equal 10. |
+| `measles_SC` | Simultaneous onsets, 21 weekly observations and an unscored forecast |
+| `copd` | Annual targets beyond the final observation |
+
+See the [complete example table][examples] for the remaining data sets, bootstrap budgets and names.
 
 ## Score a historical Singapore SARS forecast
 
@@ -130,19 +157,10 @@ Use a fresh MATLAB session. The native optimizer test needs Optimization Toolbox
 
 ```matlab
 cd('ensemble n-subepidemic code v1.0')
-% m11
-testSubepidemicReproducibility
-testRollingSafeguards
-% m12
-testAdaptiveThreshold
-testAdaptiveThresholdNative
-% m13
-testAnnualOrigins
-testFitReaders
-testParameterConstraints
-testRunExports
-testSARSForecastDates
+passed = runSubEpiRegression();
 ```
+
+The [runner][regression-runner] calls all MATLAB test functions in the code folder. In Octave it runs a portable subset. Load the Octave statistics package before calling the runner to include the conditional ranking and Poisson checks. To test only the data and preset settings, use `testExamplePresets()` and `testSARSForecastDates()`.
 
 The adaptive tests fit a simulated series with two components. They check the saved rankings, independent verification and the second onset. The fixed-parameter test also checks that disabling both adaptive options reproduces the original grid.
 
@@ -185,14 +203,9 @@ For cumulative data, the fitter uses `[C(1); diff(C)]`. If the first total inclu
 
 With these settings in place, call `Run_Fit_subepidemicFramework()` and then `plotForecast_subepidemicFramework()`. A vector of columns can be passed to the fit driver to fit each series independently. Forecast one column at a time. The forecast driver reads `datevecend1` each time it runs, so you can select a later verification snapshot after fitting without fitting again. The forecast driver checks the row count against the snapshot date, accounting for rows trimmed before fitting. Weekly reporting stamps can fall between the final observation and the next weekly target. If the verification snapshot contains no future targets, the driver issues predictions with missing observations and empty forecast scores. If it covers only part of the requested horizon, shorten the horizon for scoring or use `getperformance = 0` to issue the full horizon.
 
-**Singapore SARS example.** Use the settings in `examples/options_SARSsingapore2003.m` as the active `options.m`. The series starts February 25, 2003. The full 70-day fit ends May 5 and gives an unscored forecast for May 6–9. To score a four-day forecast, use the included 56-day April 21 snapshot. The May 5 file supplies the April 22–25 counts of 2, 1, 1 and 1.
+**Singapore SARS example.** Use `runSubEpiExample('SARSsingapore2003')` for an unscored forecast after the full 70-day series. Use `runSARSForecast()` to score a historical forecast from April 21.
 
-```matlab
-Run_Fit_subepidemicFramework(1,'04-21-2003');
-[ranked, ensembles, baseline, byHorizon] = plotForecast_subepidemicFramework(1,'04-21-2003',4,-1);
-```
-
-**Example using annual data.** The repository includes 21 annual COPD death counts for CHATHAM, 2000–2020. The matching settings use `DT = 365`, `outbreakx = 1`, and `cumulative1 = 0`. To try this example in a working copy, use the contents of `examples/options_copd.m` as `options.m` and set `getperformance = 0` in `options_forecast.m` to forecast beyond 2020. The drivers read the active files named `options.m` and `options_forecast.m`. Settings for the other bundled datasets are in the code folder's [examples][examples] folder. [COPD settings][copd-options] · [Annual data][copd-data]
+**Annual data.** Run `runSubEpiExample('copd')` to fit the 21 annual Chatham COPD death counts and issue forecasts for 2021–2024. [COPD settings][copd-options] · [Annual data][copd-data]
 
 **Calibration window.** The fitter uses up to the last `calibrationperiod1` rows, starting at the first positive count in that window. The default example requests 90 observations and uses all 75 available. A multi-component search needs at least 10 retained observations. A candidate with `k` parameters needs more than `k + 2` retained observations for a finite AICc, because the first observation sets the initial condition and is not counted.
 
@@ -204,7 +217,7 @@ Edit the assignments in these four files. The functions read them each time you 
 |---|---|---|
 | [options.m][fit-options] | Data, calibration window, growth and observation models, search size, bootstrap refits | Generalized logistic growth, negative-binomial likelihood (`method1 = 3`, `dist1 = 3`), `numstartpoints = 20`, `B = 40` |
 | [options_forecast.m][forecast-options] | Horizon, evaluation, ensemble weighting, retention of forecast MAT files | Four steps, `getperformance = 1`, equal weights, `deletetempfiles = 1` |
-| [options_fit_settings.m][overrides] | Parallel fitting, seed, bounds, optimization and diagnostic thresholds | Parallel starts enabled. Other fields inherit the [built-in defaults][fit-settings], including `rngSeed = 1` |
+| [options_fit_settings.m][overrides] | Parallel fitting, seed, bounds, optimization and diagnostic thresholds | Seed 1, parallel starts, adaptive searches and sensitivity PNG export. [All fit settings][fit-settings] |
 | [options_Rt.m][rt-options] | Generation-interval distribution and history required to estimate the effective reproduction number | Gamma distribution, `minGIcoverage = 0.99` |
 
 A **component** is one sub-epidemic within a fitted curve. An **ensemble member** is a complete fitted model. In the example, `npatches_fixed = 2` permits one or two components. Different onset thresholds can produce several two-component candidates, so `topmodelsx = 4` can retain four distinct models. `Ensemble(4)` pools the forecasts of the first four ranks when all four are available.
@@ -267,6 +280,7 @@ The first pass fits the original threshold grid. The bundled example uses `numst
 | `adaptiveMultiStart` | `true` | Repeat selected grid fits and independently check the final winner. |
 | `enhancedStarts` | `60` | Draw this many new Latin hypercube points per additional search, plus the standard initial guess. |
 | `adaptiveThreshold` | `true` | Refine up to three local minima per asynchronous component count above one, with up to ten rounds per minimum. |
+| `plotThresholdSensitivity` | `true` in the MATLAB examples | Save a plot of the best local profile when available. The underlying library setting defaults to `false`. |
 
 The additional searches include threshold zero, the first retained threshold with delayed onset for each component count, each local AICc minimum and all candidates within 6 AICc units of the initial winner. Only a fully active fit with a lower AICc replaces an incumbent. Refinement then explores nearby thresholds. The last search uses fresh starts at the winning threshold.
 
@@ -333,9 +347,9 @@ The by-horizon score CSV records the effective averaging window in `baseline_win
 
 [Forecast driver][forecast-driver] · [Weight calculations][weights]
 
-![Equal-weight ensembles of two, three, and four models for U.S. daily deaths](docs/images/ensembles.png)
+![Thirty-day equal-weight ensemble forecasts with two to four members in Python m13](python/docs/images/m13/ensembles.png)
 
-*These equal-weight ensembles use the `m5` grid fits and forecast 30 days from May 11. The red line is the predictive median, the gray band is the 95% prediction interval, and the red circles are subsequent observations. The quick start scores the first four days of follow-up using a four-day forecast.*
+*These [Python m13 forecasts](python/README.md#current-us-example) cover May 12 through June 10, 2020. The red line is the predictive median, the gray band is the 95% prediction interval, and red circles mark subsequent observations. The four-day comparison above uses a separate, shorter forecast from the same fit.*
 
 ### Rolling-origin evaluation
 
@@ -442,17 +456,25 @@ The top-ranked AICc table reports `neg2_log_likelihood` and `complexity_penalty`
 
 ## Regenerating the figures
 
-The six [MATLAB reference figures](docs/images/README_figures_info.txt) were generated on December 10, 2026 with revision `m5`. The [sensitivity figure](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) is a separate `m7` example.
-
-To regenerate the six figures under `m13`, start in a fresh working copy with the bundled settings. The new search can select different fits from the archived figures. The quick start uses the conditional negative-binomial likelihood (`method1 = dist1 = 3`), seed 1, 20 start points and 40 bootstrap refits. Run this command in the MATLAB code folder.
+Start in the MATLAB code folder with the bundled settings. Use a fresh session because the drivers close open figures. The original U.S. example uses 20 standard starts, 60 enhanced starts and 40 requested bootstrap refits per rank. This is a demonstration budget. Check the stability of intervals with more refits for a substantive analysis.
 
 ```matlab
-make_readme_figures
+make_readme_figures('check');       % Check the two snapshots and forecast calendar
+F = make_readme_figures();          % Fit once, compare weights and export
+disp(F.folder)
+disp(F.stable)
+disp(readtable(F.comparison))
 ```
 
-The function refits the quick start, checks the four held-out observations and baseline MAE, and saves all six PNGs and an updated settings record in `docs/images/`. It uses equal ensemble weights and extends the forecast to 30 days for the figures. It writes the current MATLAB rankings and parameter estimates to `output/quickstart_matlab_reference.mat` for comparison with Python.
+If the quick-start fit has already completed in the code folder, use `F = make_readme_figures(true);` to reuse it. The script checks the calibration snapshot, fit revision, settings, search budget and ranks. It stops on a mismatch. Named examples in separate folders have their own archives.
 
-[Model rankings](docs/images/rankings.png) · [Component profiles](docs/images/ranking_profiles.png) · [Parameter distributions](docs/images/parameters.png) · [Ranked forecasts](docs/images/ranked_forecasts.png)
+- `F.folder` contains new figures under `output/runs/<fitRunId>/figures-*/`, a settings record and a manifest. With four retained ranks and a local profile, the seven PNGs show fits, parameters, AICc rankings, component profiles, ranked forecasts, ensembles and threshold sensitivity. Review `F.stable` before interpreting fitted components. A zero records disagreement in independent verification.
+- `F.comparison` compares four-day forecasts with two to four members under each of the four rules. The WIS rules use predictive calibration scores. Missing or nonpositive calibration WIS causes those rules to be skipped with a reason. The 30-day figures always use equal weights.
+- `F.fitDir`, `F.diagnosticsDir`, `F.rankingsDir`, `F.checkDir` and `F.forecastDir` identify the corresponding archives. `F.reference` contains the estimates for MATLAB–Python comparison. A copy is written to `output/quickstart_matlab_reference.mat`.
+
+For the Python figures and optional four-day comparison panel, see [rebuild the current figures](python/README.md#rebuild-the-current-figures). To draw the comparison from MATLAB output, run `python3 -m subepipredict.plot_example_scores "/absolute/path/to/F.folder"` from the Python directory with the path printed above. This panel requires 12 scored ensembles. It goes into a new sibling folder with the suffix `-comparison`.
+
+The historical [MATLAB m5 figures](docs/images/README_figures_info.txt) and [m7 sensitivity example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) remain in `docs/images/`. Each new MATLAB export goes into a separate run folder. The current examples displayed above use the Python implementation.
 
 ## One-subepidemic validation
 
@@ -522,7 +544,7 @@ sp.Run_Fit_subepidemicFramework(52, '05-11-2020')
 ranked, ensembles, baseline, byHorizon = sp.plotForecast_subepidemicFramework(52, '05-11-2020', 4, -1)
 ```
 
-Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) lists the archived `m5` rankings and explains how to compare new Python and MATLAB fits under `m13`. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
+Install it from the repository root with `pip install -e python`. The [Python README](python/README.md#reference-fit-and-matlab-comparison) explains how to compare current MATLAB and Python fits. Both figure generators request a 30-day forecast with equal ensemble weights. The two implementations use different random draws for bootstrap intervals and forecast simulations.
 
 ## Citation
 
@@ -579,5 +601,7 @@ SubEpiPredict is distributed under the [GNU General Public License v3.0](LICENSE
 [rank-driver]: ensemble%20n-subepidemic%20code%20v1.0/plotRankings_subepidemicFramework.m
 [baseline-code]: ensemble%20n-subepidemic%20code%20v1.0/subepidemicBaselineForecast.m
 [copd-options]: ensemble%20n-subepidemic%20code%20v1.0/examples/options_copd.m
+[example-runner]: ensemble%20n-subepidemic%20code%20v1.0/runSubEpiExample.m
+[regression-runner]: ensemble%20n-subepidemic%20code%20v1.0/runSubEpiRegression.m
 [examples]: ensemble%20n-subepidemic%20code%20v1.0/examples/README.md
 [copd-data]: ensemble%20n-subepidemic%20code%20v1.0/input/yearly-copd-deaths-CHATHAM-12-31-2020.txt

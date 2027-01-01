@@ -137,6 +137,24 @@ def test_every_example_passes_the_checks_and_finds_its_data(name, input_dir):
     # number of rows is the one the file stamp and the first date imply.
     check_snapshot(o.datevecfirst1, datenum(o.caddate1), o.DT, data.shape[0])
 
+    # The largest candidate has to be rankable after conditioning on the first
+    # observation and removing leading zeros. A ten-row window can pass the
+    # general settings check yet give infinite AICc for every delayed GLM pair.
+    series = data[:, o.outbreakx - 1]
+    if o.cumulative1:
+        series = np.diff(series, prepend=0.0)
+    window = series[-o.calibrationperiod1:]
+    usable = len(window) - np.flatnonzero(window > 0)[0]
+    criterion = sp.getAICc(o.method1, o.dist1, o.npatches_fixed, o.flag1, 1, 1., usable, o.onset_fixed)
+    assert np.isfinite(criterion[0]), name
+
+
+@pytest.mark.parametrize("name, rows", [
+    ("options_mpx", 28), ("options_yearly", 28), ("options_measles_SC", 21), ("options_covid_wastewater", 49)
+])
+def test_expanded_calibration_windows(name, rows):
+    assert getattr(sp, name)().calibrationperiod1 == rows
+
 
 def test_a_file_with_a_date_column_is_refused(tmp_path):
     from subepipredict.utils import load_matrix
@@ -268,3 +286,33 @@ def test_empirical_dispersion_by_rank():
     assert short.poissonFallback and short.factor1 == 1 and np.isnan(short.phi)
     legacy = _bootstrap_dispersion(np.arange(1, 9), np.arange(1, 9), 0, "legacy")
     assert legacy.factor1 == pytest.approx(7 / 6)
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_example_settings_pair_with_bundled_snapshots(name, input_dir):
+    from subepipredict.io import getData, load_area_series
+    from subepipredict.utils import data_file_name, datenum, datevec
+
+    o, f, overrides = sp.example_settings(getattr(sp, name))
+    settings = sp.subepidemicFitSettings(overrides)
+    assert settings.rngSeed == 1 and settings.adaptiveMultiStart and not settings.useParallel
+    assert settings.plotThresholdSensitivity == settings.adaptiveThreshold == (o.onset_fixed == 0)
+    assert (o.dist1 == 2) == (name == "options_covid")
+    assert o.topmodelsx >= 2
+    assert settings.dispersionMethod == "pearson"
+    rule = {"options_covid": 1, "options_mpx": "inverse_calibration_wis",
+            "options_covid_wastewater": "softmax_calibration_wis"}.get(name, -1)
+    assert f.weight_type1 == rule
+    assert f.forecastingperiod == (30 if name in ("options_covid", "options_ebolaUganda2022") else 4)
+    assert f.getperformance == (name in ("options", "options_covid", "options_tutorial", "options_mpx",
+                                         "options_yearly", "options_covid_wastewater"))
+    if not f.getperformance:
+        assert o.datevecend1 == datevec(datenum(o.caddate1))
+        return
+    filename = data_file_name(o.cumulative1, o.cadtemporal, o.caddisease, o.datatype, o.cadregion, o.caddate1)
+    series, _ = load_area_series(filename, o.outbreakx, o.cumulative1, input_dir)
+    # Annual getData takes the origin. Daily and weekly getData take the first target.
+    first = datevec(datenum(o.caddate1) if o.DT == 365 else datenum(o.datevecfirst1) + len(series)*o.DT)
+    truth = getData(o.cumulative1, o.cadtemporal, o.caddisease, o.datatype, o.cadregion, o.DT,
+                    o.datevecfirst1, o.datevecend1, first, o.outbreakx, f.forecastingperiod, input_dir)
+    assert len(truth) == f.forecastingperiod and np.isfinite(truth).all()

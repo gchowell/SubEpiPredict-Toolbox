@@ -149,7 +149,7 @@ method1 = 0;            % Parameter estimation method:
 % 5 = MLE Negative Binomial (VAR=mean+alpha*mean^d)
 % 6 = Least absolute deviations (Laplace errors); set dist1 = 6
 
-dist1 = 0;              % Error structure type (for method1 = 0 choose 0, 1 or 2 here):
+dist1 = 2; % LS fit with rank-specific Pearson dispersion for bootstrap and predictive noise.
 % 0 = Normal distribution
 % 1 = Poisson error structure
 % 2 = Negative Binomial (VAR=factor1*mean)

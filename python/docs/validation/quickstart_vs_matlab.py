@@ -2,10 +2,8 @@
 
 Run make_readme_figures in the MATLAB code folder to create
 output/quickstart_matlab_reference.mat. From the python folder, run
-python docs/validation/quickstart_vs_matlab.py --matlab-reference PATH_TO_MAT.
-By default the Python side is the bundled full-precision m5 table. To use a
-fresh or saved Python fit instead, supply --output FOLDER and, if used for the
-fit, --parallel. --save-python writes that table as CSV.
+python docs/validation/quickstart_vs_matlab.py --output FOLDER --matlab-reference PATH_TO_MAT.
+Use --parallel to match a parallel Python fit. --save-python writes that table as CSV.
 """
 
 import argparse
@@ -18,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 import subepipredict as sp
 from subepipredict.io import scalar
+from subepipredict.search import unique_rows_stable
 from subepipredict.make_readme_figures import quickstart_fit
 
 COLUMNS = ("rank", "components", "onset_threshold", "AICc", "component", "r", "p", "a", "K", "alpha")
@@ -26,11 +25,14 @@ PYTHON_REFERENCE = HERE / "quickstart_python_m5.csv"
 
 def component_table(screen, ranks):
     """Unpack the screen's per-model vector in MATLAB order."""
+    ranking, keep = unique_rows_stable(screen.RMSES)
+    if len(ranking) < ranks:
+        raise ValueError("The comparison requires every requested rank.")
     rows = []
     for idx in range(ranks):
-        count, threshold, aicc = screen.RMSES[idx, :3]
+        count, threshold, aicc = ranking[idx, :3]
         count = int(count)
-        params = screen.PS[idx]
+        params = screen.PS[keep[idx]]
         for j in range(count):
             rows.append([idx + 1, count, threshold, aicc, j + 1, params[j], params[count + j],
                          params[2 * count + j], params[3 * count + j], params[4 * count]])

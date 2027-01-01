@@ -2,18 +2,13 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-% README FIGURES. Settings of the six reference figures in docs/images
-% (docs/images/README_figures_info.txt): U.S. daily COVID-19 deaths, column 52,
-% data to 05-11-2020; method1 = 3, dist1 = 3, flag1 = 1 (GLM), up to 2
-% sub-epidemics, onset_fixed = 0, smoothfactor1 = 7, calibrationperiod1 = 90,
-% 20 start points, 4 top models, B = 40. These are the settings of the options.m
-% shipped at commit a185cb3; nothing below this note differs from that file.
-%
-% This file is the active options.m of the quick start. To regenerate the
-% figures, keep it and the shipped options_fit_settings.m (random seed 1) and
-% run make_readme_figures, which calls the forecast with a horizon of 30 and
-% weight code -1 (README section "Regenerating the figures"). To return to these
-% settings after trying an example from examples/, restore this file.
+% U.S. daily COVID-19 deaths, column 52, through May 11, 2020.
+% The 90-day cap retains the 75 available observations. The negative
+% binomial likelihood uses raw incidence. The seven-day moving average
+% shapes the onset grid. B = 40 per rank is a demonstration budget.
+% Run make_readme_figures('check') to verify targets before fitting.
+% Run F = make_readme_figures() to fit and export into F.folder.
+% Use runSubEpiExample('mpx') for a separate preset without editing this file.
 
 function [cumulative1, outbreakx, caddate1, cadregion, caddisease, datatype, DT, datevecfirst1, datevecend1, numstartpoints, topmodelsx, B, flag1] = options
 
