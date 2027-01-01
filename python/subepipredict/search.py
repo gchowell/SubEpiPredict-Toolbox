@@ -1,7 +1,7 @@
 """Search space of one candidate model: bounds, coordinate scales, start points.
 
 Ports of ``subepidemicSearchSpace.m``, ``subepidemicUnitMap.m``,
-``subepidemicStartPoints.m`` and ``subepidemicOrderLabels.m``.
+``subepidemicStartPoints.m``, ``subepidemicParameterMask.m`` and ``subepidemicOrderLabels.m``.
 
 Layout of every parameter vector: ``[r(1:n), p(1:n), a(1:n), K(1:n), alpha, d]``,
 ``4*n + 2`` entries.
@@ -26,6 +26,25 @@ def _check_patch_count(npatches):
     if not (ok and math.isfinite(npatches) and npatches >= 1 and npatches == int(npatches)):
         raise SubEpiPredictError("SubEpiPredict:InvalidPatchCount", "npatches must be a positive integer.")
     return int(npatches)
+
+
+def subepidemicParameterMask(npatches, flag1, method1):
+    """Return (applicable, placeholders) in [r, p, a, K, alpha, d] layout.
+
+    Only columns present in the kernel or likelihood can be estimated.
+    Placeholder values keep the stored vectors finite and backward compatible.
+    Applicable entries have no placeholder (NaN), including user-fixed ones.
+    """
+    n = _check_patch_count(npatches)
+    if not (np.ndim(flag1) == 0 and flag1 in (0, 1, 2, 3, 4, 5)):
+        raise SubEpiPredictError("SubEpiPredict:InvalidModelFlag", "flag1 must be an integer from 0 to 5.")
+    if not (np.ndim(method1) == 0 and method1 in (0, 1, 2, 3, 4, 5, 6)):
+        raise SubEpiPredictError("SubEpiPredict:InvalidMethod", "method1 must be an integer from 0 to 6.")
+    growth = [True, flag1 in (0, 1, 2), flag1 in (2, 4), flag1 != 0]
+    used = np.r_[np.repeat(growth, n), method1 in (3, 4, 5), method1 == 5]
+    placeholders = np.r_[np.repeat([np.nan, 1., 1., 20.], n), 0., 0.]
+    placeholders[used] = np.nan
+    return used, placeholders
 
 
 def _localBound(settings, name, default_value, npatches):
@@ -71,7 +90,8 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None, onset_
         alpha: 1e-8 to 1e5 for methods 3, 4, 5, fixed at 0 otherwise. d: 0.2
         to 100 for method 5, fixed at 0 otherwise. A parameter with
         ``LB == UB`` is fixed. The settings ``rLB`` ... ``KUB`` replace a
-        bound. Reversed bounds are an error.
+        bound only for parameters present in the model. Other overrides
+        are ignored. Reversed bounds of applicable parameters are an error.
     ``isLog``  True for the coordinates searched on a log scale: r, K and
         alpha, when the setting is on, the lower bound is positive and the
         parameter is free.
@@ -94,10 +114,7 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None, onset_
             "SubEpiPredict:InvalidData", "data must be a finite real vector with at least two observations."
         )
     data = data.ravel()
-    if not (np.ndim(flag1) == 0 and flag1 in (0, 1, 2, 3, 4, 5)):
-        raise SubEpiPredictError("SubEpiPredict:InvalidModelFlag", "flag1 must be an integer from 0 to 5.")
-    if not (np.ndim(method1) == 0 and method1 in (0, 1, 2, 3, 4, 5, 6)):
-        raise SubEpiPredictError("SubEpiPredict:InvalidMethod", "method1 must be an integer from 0 to 6.")
+    used, placeholder = subepidemicParameterMask(npatches, flag1, method1)
 
     # A large first count must not rule out slow growth near p = 1.
     legacy = settings.get("legacyBounds", False)
@@ -125,52 +142,33 @@ def subepidemicSearchSpace(npatches, data, flag1, method1, settings=None, onset_
             rub = float(settings.rRateBounds[1])
     # Use the simulator's patch seeds. GGM has no carrying capacity.
     ic = initializeSubepidemicState(data[0], npatches, onset_fixed)[0]
-    if flag1 == 0:
-        Kmin = Kmax = 20
-    else:
-        feasible_K = ic + 1e-6 * np.maximum(1.0, ic)
-        Kmin = 20 if legacy else feasible_K
-        Kmax = 1e10 if legacy else min(1e3 * max(1.0, float(np.sum(np.abs(data)))), 1e9)
-    if flag1 == 0:  # GGM
-        pb, ab = (0, 1), (1, 1)
-    elif flag1 == 1:  # GLM
-        pb, ab = (0, 1), (1, 1)
-    elif flag1 == 2:  # GRM
-        pb, ab = (0, 1), (0, 10)
-    elif flag1 == 3:  # Logistic
-        pb, ab = (1, 1), (1, 1)
-    elif flag1 == 4:  # Richards
-        pb, ab = (1, 1), (0, 10)
-    else:  # Gompertz: dC/dt = r*C*log(K/C) has no a
-        pb, ab = (1, 1), (1, 1)
-    rLB = _localBound(settings, "rLB", rlb, npatches)
-    rUB = _localBound(settings, "rUB", rub, npatches)
-    pLB = _localBound(settings, "pLB", pb[0], npatches)
-    pUB = _localBound(settings, "pUB", pb[1], npatches)
-    aLB = _localBound(settings, "aLB", ab[0], npatches)
-    aUB = _localBound(settings, "aUB", ab[1], npatches)
-    KLB = _localBound(settings, "KLB", Kmin, npatches)
-    KUB = _localBound(settings, "KUB", Kmax, npatches)
-    if flag1 != 0:
-        KLB = np.maximum(KLB, feasible_K)
-        bad = np.flatnonzero(KUB < feasible_K)
+    LB = placeholder.copy()
+    UB = placeholder.copy()
+    feasible_K = ic + 1e-6 * np.maximum(1.0, ic)
+    Kmin = 20 if legacy else feasible_K
+    Kmax = 1e10 if legacy else min(1e3 * max(1.0, float(np.sum(np.abs(data)))), 1e9)
+    # Apply overrides only to applicable blocks. Fixed placeholders consume
+    # no start points or random draws, including in bootstrap refits.
+    limits = ((rlb, rub), (0, 1), (0, 10), (Kmin, Kmax))
+    for block, letter in enumerate("rpaK"):
+        j = block * npatches
+        if used[j]:
+            LB[j : j + npatches] = _localBound(settings, letter + "LB", limits[block][0], npatches)
+            UB[j : j + npatches] = _localBound(settings, letter + "UB", limits[block][1], npatches)
+    if used[3 * npatches]:
+        K = slice(3 * npatches, 4 * npatches)
+        LB[K] = np.maximum(LB[K], feasible_K)
+        bad = np.flatnonzero(UB[K] < feasible_K)
         if bad.size:
             j = bad[0]
             raise SubEpiPredictError(
                 "SubEpiPredict:KBounds",
                 "KUB for patch %d must be at least %.16g (initial state plus gap)." % (j + 1, feasible_K[j]),
             )
-
-    # ---- legacy bounds of the error-structure parameters (alpha, d) ---------
-    if method1 in (0, 1, 2, 6):
-        LBe, UBe = [0, 0], [0, 0]
-    elif method1 in (3, 4):
-        LBe, UBe = [1e-8, 0], [1e5, 0]
-    else:
-        LBe, UBe = [1e-8, 0.2], [1e5, 1e2]
-
-    LB = np.concatenate([rLB, pLB, aLB, KLB, LBe]).astype(float)
-    UB = np.concatenate([rUB, pUB, aUB, KUB, UBe]).astype(float)
+    if used[-2]:
+        LB[-2], UB[-2] = 1e-8, 1e5
+    if used[-1]:
+        LB[-1], UB[-1] = 0.2, 100.0
     if np.any(LB > UB):
         raise SubEpiPredictError(
             "SubEpiPredict:ReversedBounds",
@@ -420,7 +418,7 @@ def subepidemicStartPoints(map, nLHS, nJitter, seed=None, rng=None):
 # <============================================================================>
 
 
-def subepidemicOrderLabels(P, npatches, onset_fixed, onset_thr, I0):
+def subepidemicOrderLabels(P, npatches, onset_fixed, onset_thr, I0, LB=None, UB=None):
     """Fixed order for sub-epidemics that start together.
 
     Port of ``subepidemicOrderLabels.m``. Sub-epidemics that start at time
@@ -428,7 +426,11 @@ def subepidemicOrderLabels(P, npatches, onset_fixed, onset_thr, I0):
     gives the same curve and likelihood. Within such a group they are put in
     increasing order of r (ties: increasing K).
 
-    Labels are interchangeable for all sub-epidemics when ``onset_fixed = 1``;
+    Pass both effective bounds for a constrained fit. The whole group keeps
+    its original labels if any of its growth bounds differ. Omitting both
+    retains the legacy assumption of exchangeable bounds.
+
+    Labels are potentially interchangeable for all sub-epidemics when ``onset_fixed = 1``;
     when ``onset_fixed = 0`` and the onset threshold is already met at time
     zero (``onset_thr <= I0`` for 2 sub-epidemics, ``<= min(I0, 1)`` for
     more): all sub-epidemics if ``I0 = 1``, otherwise sub-epidemics 2 to n
@@ -462,6 +464,16 @@ def subepidemicOrderLabels(P, npatches, onset_fixed, onset_thr, I0):
                     group = np.arange(npatches)
                 elif npatches >= 3:
                     group = np.arange(1, npatches)
+    if LB is not None or UB is not None:
+        if np.size(LB) != nz or np.size(UB) != nz:
+            raise SubEpiPredictError(
+                "SubEpiPredict:ParameterDimensionMismatch", "Both bounds must have %d entries." % nz
+            )
+        for bounds in (LB, UB):
+            limits = np.asarray(bounds, dtype=float).ravel()[: 4 * npatches].reshape(4, npatches)
+            if group.size >= 2 and np.any(limits[:, group] != limits[:, group[:1]]):
+                group = np.zeros(0, dtype=int)
+                break
     if group.size >= 2:
         rCols = group
         KCols = 3 * npatches + group

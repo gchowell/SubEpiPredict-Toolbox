@@ -1,10 +1,22 @@
 
 
-function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf pointForecast]=getensemblesubepidemicmodels(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid,verifiedObservations,expectedRunId)
+function [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf pointForecast]=getensemblesubepidemicmodels(cumulative1,cadfilename1,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,topmodels1,forecastingperiod,getperformance,weight_type1,WISC_hash,WISF_hash,printscreen1,ensemblePanelGrid,verifiedObservations,expectedRunId,exportFolder)
 
+if isempty(topmodels1) || any(~isfinite(topmodels1) | topmodels1<1 | topmodels1~=fix(topmodels1))
+    error('SubEpiPredict:InvalidSettings','Ranks must be positive integers.');
+end
+fitFiles=subepidemicFitRecord('files',cadfilename1,npatches_fixed,onset_fixed,smoothfactor1, ...
+    flag1,method1,dist1,calibrationperiod1);
 fitRunId=[];
-load(strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'),'-mat','RMSES','data1','DT','fitRunId');
-if nargin<25, expectedRunId=fitRunId; end
+load(fitFiles.screen,'-mat','RMSES','data1','DT','fitRunId');
+if nargin<25
+    % A direct call has no enclosing forecast driver to verify the full run.
+    acceptedFit=subepidemicFitRecord('read',fitFiles,outbreakx,datevecfirst1,DT,cumulative1);
+    expectedRunId=acceptedFit.fitRunId;
+    if max(topmodels1)>acceptedFit.topmodelsx
+        error('SubEpiPredict:IncompleteFit','Ensemble rank outside the completed fit.');
+    end
+end
 if isempty(fitRunId) || ~isequal(expectedRunId,fitRunId)
     error('SubEpiPredict:IncompleteFit','The ABC screen changed while forecasting.');
 end
@@ -23,6 +35,15 @@ timevect=data1(:,1);
 
 % Calibration WIS uses only the observations available at this origin.
 weight_type1 = ensembleWeightRule(weight_type1);
+standaloneExport=nargin<26;
+if standaloneExport
+    exportFolder=subepidemicRunExport('start','ensemble',expectedRunId);
+    drawsDir='./output';
+    expectedExportId='';
+else
+    drawsDir=exportFolder;
+    [~,expectedExportId]=fileparts(exportFolder);
+end
 calibrationWIS = NaN(size(topmodels1));
 if ~isempty(WISC_hash), calibrationWIS = WISC_hash(topmodels1); end
 aicc = RMSES(topmodels1,3);
@@ -65,7 +86,12 @@ for memberIndex=1:numel(topmodels1)
     combinedQuantiles = [];
 
     fitRunId=[];
-    load(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(topmodels1(memberIndex)),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','fitRunId','rank1');
+    forecastExportId='';
+    load(strcat(drawsDir,filesep,'Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename1,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(topmodels1(memberIndex)),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','fitRunId','forecastExportId','rank1');
+    if isempty(expectedExportId), expectedExportId=forecastExportId; end
+    if isempty(forecastExportId) || ~isequal(forecastExportId,expectedExportId)
+        error('SubEpiPredict:IncompleteFit','Forecast draws came from different exports.');
+    end
     if ~isequal(expectedRunId,fitRunId) || ~isequal(rank1,topmodels1(memberIndex))
         error('SubEpiPredict:IncompleteFit','Forecast draw file mismatch for rank %d.',topmodels1(memberIndex));
     end
@@ -147,8 +173,8 @@ if DT == 365
 end
 
 % Exporting the quantile forecasts
-writetable(combinedQuantilesTable,strcat('./output/quantileTimes-Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
-writeEnsembleWeights(strcat('./output/ensemble-weights(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),topmodels1,weight_type1,weights1,aicc,calibrationWIS);
+writetable(combinedQuantilesTable,strcat(exportFolder,filesep,'quantileTimes-Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writeEnsembleWeights(strcat(exportFolder,filesep,'ensemble-weights(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),topmodels1,weight_type1,weights1,aicc,calibrationWIS);
 
 
 if printscreen1
@@ -317,7 +343,7 @@ param_doubling=[dmean dLB dUB]
 
 T = array2table(seq_doublingtimes);
 T.Properties.VariableNames(1:5) = {'i_th doubling','db mean','db 95%CI LB','db 95% CI UB','prob. i_th doubling'};
-writetable(T,strcat('./output/doublingTimes-Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'doublingTimes-Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
 if getperformance
@@ -368,4 +394,11 @@ else
 end
 
 T = subepidemicForecastTable(dateColumns,DT,observed,ensMedian,LB1,UB1,modelMedian,predictiveMean);
-writetable(T,strcat('./output/Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'Ensemble(',num2str(topmodels1(end)),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weighttype-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+
+if standaloneExport
+    subepidemicRunExport('finish',exportFolder,'ensemble',expectedRunId, ...
+        struct('area',outbreakx,'origin',caddate1,'calibrationperiod1',calibrationperiod1, ...
+        'horizon',forecastingperiod,'weight_type1',weight_type1,'ranks',topmodels1, ...
+        'scored',logical(getperformance && forecastingperiod>0)));
+end

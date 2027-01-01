@@ -1,5 +1,5 @@
 function R = check_spatial_wave(mode,B,spRoot,swRoot)
-%CHECK_SPATIAL_WAVE Compare SubEpiPredict m12 with SpatialWavePredict SW-20.
+%CHECK_SPATIAL_WAVE Compare SubEpiPredict m13 with SpatialWavePredict SW-20.
 %   Run from the SubEpiPredict MATLAB code directory in a fresh session.
 %   R = check_spatial_wave('quick',3)   % select simulateSpatialWave.m
 %   R = check_spatial_wave('quick',3,spRoot,swRoot) % batch, no file picker
@@ -41,7 +41,7 @@ guard=onCleanup(@() restore(home,originalPath,state,aux,prior)); %#ok<NASGU>
 spSub='ensemble n-subepidemic code v1.0';
 swSub='spatialWave_subepidemicFramework code';
 spFile='simulateSubepidemic.m'; swFile='simulateSpatialWave.m';
-spInfo={spSub,spFile,'m12','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
+spInfo={spSub,spFile,'m13','fitSubepidemicModel.m','testSubepidemicReproducibility.m'};
 swInfo={swSub,swFile,'SW-20','fitSpatialWaveModel.m','testSpatialWaveReproducibility.m'};
 if nargin<3, spRoot=fileparts(mfilename('fullpath')); end
 sp=codeFolder(spRoot,spInfo{:});
@@ -231,7 +231,7 @@ if sw
         'spatialWaveRandomDraw','testSpatialWaveReproducibility','spatialWaveStartPoints', ...
         'spatialWaveBootstrapRefits','spatialWaveErrorStructure','testSW18','testForecastRevisions'};
 else
-    tag='m12';
+    tag='m13';
     core={'subepidemicFitSignature','subepidemicFitSettings','subepidemicFitSeries', ...
         'subepidemicSearchSpace','subepidemicObjective','simulateSubepidemic', ...
         'subepidemicRandomDraw','testSubepidemicReproducibility','subepidemicStartPoints', ...
@@ -249,7 +249,7 @@ if sw
     evalc('testSW18(); testForecastRevisions(); testSpatialWaveReproducibility();');
 else
     sig=subepidemicFitSignature();
-    assert(strcmp(sig.fitRevision,tag),'Expected m12.');
+    assert(strcmp(sig.fitRevision,tag),'Expected m13.');
     S=subepidemicFitSettings();
     S.adaptiveMultiStart=false; % match the SW-20 search budget in this comparison only
     opt=subepidemicOdeOptions();

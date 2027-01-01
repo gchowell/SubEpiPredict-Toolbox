@@ -8,6 +8,7 @@ import numpy as np
 from scipy.special import gammaln
 
 from .errors import SubEpiPredictError
+from .search import subepidemicParameterMask
 from .utils import Struct
 
 
@@ -17,8 +18,7 @@ def get_nparams(method1, dist1, npatches, flag1, fixI0, onset_fixed, freeMask=No
     freeMask is UB > LB in [r, p, a, K, alpha, d] layout. Omit it for the
     default kernel bounds. dist1 selects bootstrap noise and does not enter k.
     """
-    growth = [True, flag1 in (0, 1, 2), flag1 in (2, 4), flag1 != 0]
-    used = np.r_[np.repeat(growth, int(npatches)), method1 in (3, 4, 5), method1 == 5]
+    used, _ = subepidemicParameterMask(npatches, flag1, method1)
     if freeMask is not None:
         mask = np.asarray(freeMask, dtype=bool).ravel()
         if mask.size != used.size:

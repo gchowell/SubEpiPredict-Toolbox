@@ -37,6 +37,7 @@ from .search import (
     _map_toU,
     _map_toZ,
     subepidemicOrderLabels,
+    subepidemicParameterMask,
     subepidemicSearchSpace,
     subepidemicStartPoints,
     subepidemicUnitMap,
@@ -428,6 +429,11 @@ def fitSubepidemicModel(context, z0, LB, UB, isLog, starts=None, numstartpoints=
             "SubEpiPredict:ParameterDimensionMismatch",
             "Seed, bounds and scale flags must all have 4*npatches+2 = %d entries." % nz,
         )
+    # Direct solver calls may supply their own box instead of the one
+    # produced by subepidemicSearchSpace. Mask that path as well.
+    used, placeholder = subepidemicParameterMask(context["npatches"], context["flag1"], context["method1"])
+    LB = np.where(used, np.ravel(LB), placeholder)
+    UB = np.where(used, np.ravel(UB), placeholder)
     map_ = subepidemicUnitMap("make", dict(z0=z0, LB=LB, UB=UB, isLog=isLog))
     z0 = map_.z0
     nFree = map_.nFree
@@ -743,7 +749,7 @@ def _extra_search(i, stage, ranks, params, terms, context, data, dist, settings,
     valid = math.isfinite(score) and math.isfinite(onset)
     improved = valid and score < before
     if improved:
-        p, _, _ = subepidemicOrderLabels(p, n, mode, q, ctx.I0)
+        p, _, _ = subepidemicOrderLabels(p, n, mode, q, ctx.I0, lb, ub)
         ranks[i, 2], params[i, :z0.size], terms[i] = score, p, (fit, penalty)
     stable = math.nan
     if stage == 2:
@@ -1016,9 +1022,9 @@ def fittingModifiedLogisticFunctionPatchABC(
             if nActive != nCandidate:
                 continue
 
-            # Sub-epidemics that start together are interchangeable; give them a
-            # fixed order. The curve and the AICc do not change.
-            P, _, _ = subepidemicOrderLabels(P, nCandidate, onset_fixed, onset_thr, I0)
+            # A common initial state, activation and effective bounds are
+            # required before standardizing component order.
+            P, _, _ = subepidemicOrderLabels(P, nCandidate, onset_fixed, onset_thr, I0, LB, UB)
             previousP = P
 
             # Fit revision m3: AICc is the complete likelihood of the points after
@@ -1383,9 +1389,10 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     # <=============================================================================================>
     # <======================== Vector with parameter estimates ====================================>
     # <=============================================================================================>
-    Ptrue = np.concatenate([rs_hat, ps_hat, as_hat, Ks_hat, [alpha_hat, d_hat]])
+    used, _ = subepidemicParameterMask(npatches, flag1, method1)
     if verbose:
-        print("\nRanked model %d, estimates [r p a K alpha d]: %s" % (rank1, mat2str(Ptrue, 5)))
+        display = np.where(used, P0, np.nan)
+        print("\nRanked model %d, estimates [r p a K alpha d], NaN = inapplicable: %s" % (rank1, mat2str(display, 5)))
         print("Bootstrap: %d refits of ranked model %d ..." % (M, rank1))
 
     # <=============================================================================================>
@@ -1454,7 +1461,7 @@ def fittingModifiedLogisticFunctionPatchMultiple(
 
         # The same fixed order of interchangeable sub-epidemics as in the
         # screen, so a refit cannot swap their labels.
-        Phatss[real, :], _, _ = subepidemicOrderLabels(Pboot, npatches, onset_fixed, onset_thr, data[0])
+        Phatss[real, :], _, _ = subepidemicOrderLabels(Pboot, npatches, onset_fixed, onset_thr, data[0], LB, UB)
 
     boundReport, boundLines, nRefitsAtBound = subepidemicBoundSummary(Phatss, LB, UB, isLog, npatches)
     if verbose:
@@ -1479,8 +1486,9 @@ def fittingModifiedLogisticFunctionPatchMultiple(
     bootstrapDiagnostics.searchLB = LB
     bootstrapDiagnostics.searchUB = UB
     bootstrapDiagnostics.searchIsLog = isLog
+    bootstrapDiagnostics.parameterMask = used
     bootstrapDiagnostics.identifiability = subepidemicIdentifiability(
-        Phatss, LB, UB, npatches, P0, fitSettings.PIIscale
+        Phatss, LB, UB, npatches, P0, fitSettings.PIIscale, parameterMask=used
     )
     if verbose:
         subepidemicPrintPII(

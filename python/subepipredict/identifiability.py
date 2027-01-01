@@ -276,7 +276,8 @@ def subepidemicQuantileMCSE(Phatss, B2=None):
     return mcseLB, mcseUB, mcsePII
 
 
-def subepidemicIdentifiability(Phatss, LB, UB, npatches, P0=None, scaleByType=None, B2=None, boundHitTol=None):
+def subepidemicIdentifiability(Phatss, LB, UB, npatches, P0=None, scaleByType=None, B2=None, boundHitTol=None,
+                               parameterMask=None):
     """PII metrics of one ranked sub-epidemic model.
 
     Port of ``subepidemicIdentifiability.m``.
@@ -291,8 +292,11 @@ def subepidemicIdentifiability(Phatss, LB, UB, npatches, P0=None, scaleByType=No
     ``B2``           resamples of the Monte Carlo error (default 500)
     ``boundHitTol``  relative tolerance of the bound-hit fractions (1e-3)
 
-    Returns a Struct with one entry per reported parameter (r, p, a, K of
-    every sub-epidemic; alpha and d only when estimated): ``name``, ``type``,
+    ``parameterMask``  optional applicable coordinates from subepidemicParameterMask.
+                      Omitting the mask retains all growth columns for legacy callers.
+
+    Returns a Struct with one entry per reported parameter (applicable growth
+    parameters including fixed ones, alpha and d only when estimated): ``name``, ``type``,
     ``subepidemic``, ``column`` (ZERO-BASED column of Phatss), ``estimate``,
     ``median``, ``CI_LB``, ``CI_UB``, ``PII``, ``PII_rangeFrac``,
     ``PII_scale``, ``PII_box``, ``PII_ratio``, ``fracLB``, ``fracUB``,
@@ -346,9 +350,14 @@ def subepidemicIdentifiability(Phatss, LB, UB, npatches, P0=None, scaleByType=No
     fracLB, fracUB, _, _ = subepidemicBoundHitFractions(Phatss, LB, UB, boundHitTol)
     mcseLB, mcseUB, mcsePII = subepidemicQuantileMCSE(Phatss, B2)
 
-    # Parameters reported: r, p, a, K of every sub-epidemic; alpha and d when estimated.
-    keep = list(range(4 * n)) + [4 * n + i for i in range(2) if UB[4 * n + i] > LB[4 * n + i]]
-    keep = np.array(keep, dtype=int)
+    # Keep fixed growth parameters, but omit placeholders with no scientific meaning.
+    report = np.ones(nz, dtype=bool)
+    report[-2:] = UB[-2:] > LB[-2:]
+    if parameterMask is not None:
+        if np.size(parameterMask) != nz:
+            raise SubEpiPredictError("SubEpiPredict:ParameterDimensionMismatch", "Expected %d mask entries." % nz)
+        report &= np.asarray(parameterMask, dtype=bool).ravel()
+    keep = np.flatnonzero(report)
     letters = "rpaK"
     names, types = [], []
     sub = np.full(nz, np.nan)

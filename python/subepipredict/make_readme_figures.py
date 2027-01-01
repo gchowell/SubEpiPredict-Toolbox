@@ -20,32 +20,16 @@ import sys
 
 def quickstart_fit(output, parallel=False):
     """Fit or reuse a complete quick-start screen from this revision and settings."""
-    import numpy as np
     import subepipredict as sp
-    from .io import from_json, scalar
+    from ._fit_records import verified_fit
 
     opts = sp.options()
     area, origin = 52, "05-11-2020"
     names = sp.OutputNames(opts, area, origin, output)
     settings = dict(useParallel=parallel)
-    screen_file = names.abc_mat()
-    reuse = os.path.isfile(screen_file)
-    if reuse:
-        screen = sp.load_mat(screen_file)
-        for rank in range(1, opts.topmodelsx + 1):
-            if not os.path.isfile(names.ranked_mat(rank)):
-                reuse = False
-                break
-            saved = sp.load_mat(names.ranked_mat(rank))
-            signature = from_json(saved.fitSignatureJSON) if "fitSignatureJSON" in saved else None
-            same_settings, _ = sp.subepidemicFitSignature(signature, settings=settings, compare=True)
-            reuse = (same_settings and scalar(saved.M) == opts.B
-                     and scalar(saved.numstartpoints) == opts.numstartpoints
-                     and np.array_equal(saved.RMSESx, screen.RMSES)
-                     and np.array_equal(saved.PS, screen.PS))
-            if not reuse:
-                break
-    if not reuse:
+    try:
+        verified_fit(names, opts, "./input", settings=settings)
+    except sp.SubEpiPredictError:
         try:
             sp.Run_Fit_subepidemicFramework(area, origin, options=opts, fit_settings=settings,
                                             output_dir=output, plot=False)

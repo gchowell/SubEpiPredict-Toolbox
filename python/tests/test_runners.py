@@ -75,7 +75,7 @@ def test_fit_returns_and_saves_the_ranked_models(fitted):
         assert np.allclose(saved.P0.ravel(), ranked.P0) and float(saved.AICc_best[0, 0]) == r.RMSES[k - 1, 2]
         assert int(saved.timelags[0, 0]) == 24 and int(saved.M[0, 0]) == 6 and saved.caddate1 == DATE
         assert np.allclose(saved.bootstrapDiagnostics.searchLB.ravel(), ranked.bootstrapDiagnostics.searchLB)
-        assert saved.fitSignature.fitRevision == "m12"
+        assert saved.fitSignature.fitRevision == "m13"
     assert not files(out, "*.csv")  # the fit writes MAT files only
 
 
@@ -141,7 +141,7 @@ def test_plot_fit_writes_the_parameter_tables(fitted):
         assert os.path.isfile(os.path.join(out, "PII-ranked(%d)-onsetfixed-0-flag1-3-method-0-dist-0-horizon-0%s" % (k, tail)))
         assert os.path.isfile(os.path.join(out, "doublingTimes-ranked(%d)-onsetfixed-0-flag1-3-method-0-dist-0-horizon-0%s" % (k, tail)))
     assert not files(out, "param-NB-*")  # least squares has no alpha
-    names_, table = readtable(os.path.join(out, "performance-calibration-topRanked-onsetfixed-0-flag1-3-method-0-dist-0" + tail))
+    names_, table = readtable(os.path.join(out, "performance-calibration-fit-topRanked-onsetfixed-0-flag1-3-method-0-dist-0" + tail))
     assert names_[0] == "i_th-ranked model" and np.allclose(table, performance)
     lines = open(os.path.join(out, "PII-topRanked-onsetfixed-0-flag1-3-method-0-dist-0" + tail)).read().splitlines()
     assert lines[0].startswith("ranked_model,n_subepidemics,parameter") and lines[1].startswith("1,")
@@ -568,7 +568,7 @@ def test_rolling_forecast_scores_dates_and_reuses_fits(tmp_path, capsys):
     # other fit settings, or refit=True: the dates are fitted again and the old files are kept aside
     R3 = sp.subepidemicRollingForecast(dates[:1], 3, AREA, -1, quiet=True, **{**kw, "fit_settings": dict(bootstrapStarts=2, **FS)})
     assert R3.status[:, 3].tolist() == [1]
-    assert len(os.listdir(os.path.join(out, "replaced-by-rolling"))) == 2  # the screen and rank 1 of 04-27
+    assert len(os.listdir(os.path.join(out, "replaced-by-rolling"))) == 3  # screen, rank 1 and completion record of 04-27
     R4 = sp.subepidemicRollingForecast(dates[1:2], 3, AREA, -1, refit=True, quiet=True, keepReplaced=False, **kw)
     assert R4.status[:, 3].tolist() == [1]
     # a date whose forecast runs past the data is skipped with a note, not an error

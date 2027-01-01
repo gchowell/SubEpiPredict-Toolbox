@@ -21,8 +21,9 @@ from .weight_rules import ensemble_weight_rule
 
 from .errors import SubEpiPredictError, SubEpiPredictWarning, subepidemicWarningLog
 from .forecast import plotForecast_subepidemicFramework
-from ._fit_records import verified_fit
-from .io import OutputNames, writetable
+from ._exports import RunExport
+from ._fit_records import _marker, verified_fit
+from .io import OutputNames, check_snapshot, snapshot_rows, writetable
 from .optionsets import options as default_options
 from .optionsets import options_forecast as default_options_forecast
 from .optionsets import resolve_options
@@ -159,7 +160,7 @@ def subepidemicRollingSummary(scores, horizon):
     return summary, columns
 
 
-def _parse_dates(forecastDates):
+def _parse_dates(forecastDates, *, annual=False):
     """Date numbers of the forecast dates, in increasing order, without repeats."""
     if isinstance(forecastDates, str):
         forecastDates = [forecastDates]
@@ -186,6 +187,8 @@ def _parse_dates(forecastDates):
                 ) from None
             dateNumbers.append(datenum(year, month, day))
         else:
+            if annual and not float(item).is_integer():
+                raise SubEpiPredictError("SubEpiPredict:RollingInput", "Annual origins require whole calendar dates.")
             dateNumbers.append(int(round(float(item))))
     return np.unique(np.array(dateNumbers, dtype=int))
 
@@ -327,7 +330,7 @@ def subepidemicRollingForecast(
     def fileName(dateString):
         return data_file_name(cumulative1, cadtemporal, opts.caddisease, opts.datatype, opts.cadregion, dateString)
 
-    dateNumbers = _parse_dates(forecastDates)
+    dateNumbers = _parse_dates(forecastDates, annual=DT == 365)
     nDates = dateNumbers.size
 
     # ---------------------------------------------- the most recent data file
@@ -353,7 +356,10 @@ def subepidemicRollingForecast(
     # number of data rows up to each date; later data needed: rows+1 ... rows+horizon
     firstNumber = datenum(datevecfirst1)
     if DT == 365:
-        rowsAtDate = np.array([datevec(d)[0] - int(datevecfirst1[0]) + 1 for d in dateNumbers])
+        # Check the entire batch before the first historical snapshot is written.
+        rowsAtDate = np.array([snapshot_rows(datevecfirst1, d, DT, origin_error="SubEpiPredict:RollingInput")
+                               for d in dateNumbers])
+        check_snapshot(datevecfirst1, datevecend1, DT, nLatest, allow_lag=True)
         onGrid = np.ones(nDates, dtype=bool)
         steps = rowsAtDate - 1.0
     else:
@@ -389,6 +395,8 @@ def subepidemicRollingForecast(
     )  # fmt: skip
 
     os.makedirs(output_dir, exist_ok=True)
+    archive = RunExport(output_dir, "rolling")
+    forecast_paths = []
     scores = np.zeros((0, len(SCORES_COLUMNS)))
 
     for k in range(nDates):
@@ -445,7 +453,7 @@ def subepidemicRollingForecast(
             print("Data: %s written to %s (the first %d rows of %s)." % (dateName, input_dir, rowsAtDate[k], latestName))
 
         logName = os.path.join(
-            output_dir, "rolling-log-%s-%s-%s-%s-area-%d-%s.txt"
+            archive.folder, "rolling-log-%s-%s-%s-%s-area-%d-%s.txt"
             % (cadtemporal, opts.caddisease, opts.datatype, opts.cadregion, outbreakx, dateString),
         )
 
@@ -486,6 +494,8 @@ def subepidemicRollingForecast(
                     existingFiles = glob.glob(glob.escape(fitName[:-5]) + "*.mat")
                     if os.path.isfile(names.abc_mat()):
                         existingFiles.append(names.abc_mat())
+                    if _marker(names).is_file():
+                        existingFiles.append(_marker(names))
                     nCopied = 0
                     for path in existingFiles:
                         folder = os.path.join(output_dir, "replaced-by-rolling")
@@ -528,7 +538,8 @@ def subepidemicRollingForecast(
 
             # ---- forecast and scores
             kwargs = dict(options=opts, options_forecast=fopts, fit_settings=fitSettings, input_dir=input_dir,
-                          output_dir=output_dir, plot=plot, include_lead_scores=True, _expected_run_id=run_id)  # fmt: skip
+                          output_dir=output_dir, plot=plot, include_lead_scores=True, _expected_run_id=run_id,
+                          _archive_paths=forecast_paths)  # fmt: skip
             if quiet:
                 buffer = io.StringIO()
                 with contextlib.redirect_stdout(buffer), warnings.catch_warnings():
@@ -600,11 +611,17 @@ def subepidemicRollingForecast(
     R.summary = summary
     R.summaryColumns = summaryColumns
     R.horizon = forecastingperiod
+    R.archiveDir = str(archive.folder)
+    R.forecastDirs = forecast_paths
+    metadata = dict(area=outbreakx, dates=R.dates, horizon=forecastingperiod, weight_type1=weight_type1,
+                    calibrationperiod1=opts.calibrationperiod1, status=status, notes=notes,
+                    forecasts=[os.path.relpath(path, output_dir) for path in forecast_paths])
     R.scoresFile = ""
     R.summaryFile = ""
 
     nScored = int(np.sum(status[:, 4] == 1))
     if nScored == 0:
+        archive.publish(scored=False, **metadata)
         print("\nRolling forecasts: no date was scored.")
         for k in range(nDates):
             print("  %s  %s" % (R.dates[k], notes[k]))
@@ -617,11 +634,12 @@ def subepidemicRollingForecast(
         datestr(np.max(scores[:, 0])),
     )  # fmt: skip
     dv = np.array([datevec(d) for d in scores[:, 0]], dtype=float)
-    R.scoresFile = os.path.join(output_dir, "rolling-forecast-scores-" + fileTag)
+    R.scoresFile = os.path.join(archive.folder, "rolling-forecast-scores-" + fileTag)
     writetable(R.scoresFile, np.column_stack([dv, scores[:, 1:]]),
                ["year", "month", "day"] + SCORES_COLUMNS[1:])
-    R.summaryFile = os.path.join(output_dir, "rolling-forecast-summary-" + fileTag)
+    R.summaryFile = os.path.join(archive.folder, "rolling-forecast-summary-" + fileTag)
     writetable(R.summaryFile, summary, summaryColumns)
+    archive.publish(scored=True, **metadata)
 
     # table on the screen
     if forecastingperiod <= 6:

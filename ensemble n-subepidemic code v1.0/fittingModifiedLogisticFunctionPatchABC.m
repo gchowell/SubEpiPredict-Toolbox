@@ -350,10 +350,9 @@ for npatches2=[npatchess]
             continue
         end
 
-        % Revision m: sub-epidemics that start together are interchangeable;
-        % give them a fixed order (subepidemicOrderLabels.m). The curve and
-        % the AICc do not change.
-        P=subepidemicOrderLabels(P,nCandidate,onset_fixed,onset_thr,I0);
+        % Reorder only components with the same initial state, activation
+        % and effective bounds (including any fixed values).
+        P=subepidemicOrderLabels(P,nCandidate,onset_fixed,onset_thr,I0,LB,UB);
 
         previousP=P;
 
@@ -672,7 +671,7 @@ for j=1:numel(rows)
     improved=valid && score<prior;
     if improved
         ranks(i,3)=score;
-        params(i,1:numel(z0))=subepidemicOrderLabels(p,n,ctx.onset_fixed,ctx.onset_thr,ctx.I0);
+        params(i,1:numel(z0))=subepidemicOrderLabels(p,n,ctx.onset_fixed,ctx.onset_thr,ctx.I0,lb,ub);
         parts(i,:)=[fitTerm penalty];
     end
     stable=NaN;

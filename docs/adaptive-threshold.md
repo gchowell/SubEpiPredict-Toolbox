@@ -1,6 +1,6 @@
 # Adaptive onset threshold refinement
 
-Version 2.3.0+m12 · Fit revision `m12`
+Version 2.3.0+m13 · Fit revision `m13`
 
 The default search checks two sources of numerical sensitivity. **Adaptive multistart** tries fresh parameter values at selected thresholds and independently checks the final winner. **Threshold refinement** explores points between grid values for asynchronous models with two or more components.
 
@@ -8,7 +8,7 @@ A threshold is a cumulative count of the preceding component. The corresponding 
 
 | Search | `adaptiveMultiStart` | `adaptiveThreshold` |
 | --- | --- | --- |
-| Default m12 search | true | true |
+| Default m13 search | true | true |
 | Fresh starts and verification on the original grid | true | false |
 | Threshold refinement alone | false | true |
 | Original m11 grid search | false | false |
@@ -111,7 +111,7 @@ The PNG checks require a graphics toolkit, fonts and PNG support. For example, t
 
 ## Fit the U.S. example
 
-Refit before forecasting after upgrading to m12 or changing search settings. Use a separate output folder or working copy for each comparison because rank filenames do not encode these settings. Rolling forecasts check the fit signature, calibration data and completion record before reusing a fit.
+Refit before forecasting after upgrading to m13 or changing search settings. Compare the [archived runs](../README.md#output-files) for each setting. Use separate working directories for simultaneous fits. Rolling forecasts check the fit signature, calibration data and completion record before reusing a fit.
 
 ### MATLAB
 

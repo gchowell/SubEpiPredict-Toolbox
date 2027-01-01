@@ -110,6 +110,12 @@ if any([numel(z0),numel(LB),numel(UB),numel(isLog)]~=nz)
     error('SubEpiPredict:ParameterDimensionMismatch', ...
         'Seed, bounds and scale flags must all have 4*npatches+2 = %d entries.',nz);
 end
+% Direct solver calls may supply a box independently of subepidemicSearchSpace.
+[used,placeholder] = subepidemicParameterMask(context.npatches,context.flag1,context.method1);
+LB = full(double(LB(:).'));
+UB = full(double(UB(:).'));
+LB(~used) = placeholder(~used);
+UB(~used) = placeholder(~used);
 map = subepidemicUnitMap('make',struct('z0',z0,'LB',LB,'UB',UB,'isLog',isLog));
 z0 = map.z0;
 nFree = map.nFree;

@@ -1,6 +1,6 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m12** (fit revision `m12`, unreleased). **Refit saved analyses before forecasting.** This version includes the `m11` safeguards for reusing fits and enables adaptive multistart optimization and threshold refinement by default.
+**Version 2.3.0+m13** (fit revision `m13`, unreleased). **Refit saved analyses before forecasting.** This version includes the `m11` safeguards for reusing fits and enables adaptive multistart optimization and threshold refinement by default.
 
 SubEpiPredict fits overlapping sub-epidemics to an incidence series, ranks the candidate models by AICc, and forecasts from the top-ranked models and their ensembles. A parametric bootstrap captures uncertainty. Python functions follow the MATLAB names and argument order. The [main README](../README.md) covers the shared models, input files and scoring rules.
 
@@ -122,7 +122,7 @@ plt.show()                                   # in an interactive session
 
 The other four reference figures show the [model fit](docs/images/model_fit.png), [parameters](docs/images/parameters.png), [rankings](docs/images/rankings.png) and [ranked forecasts](docs/images/ranked_forecasts.png).
 
-To generate all six under `m12` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
+To generate all six under `m13` without replacing the archived figures, start in the `python` folder with an empty `output-reference` directory and run the following command.
 
 ```bash
 python -m subepipredict.make_readme_figures --parallel --output ./output-reference --images ./output-reference/images
@@ -198,10 +198,10 @@ if __name__ == '__main__':
 
 ## Reusing fits
 
-Keep the calibration data available in the input folder. Preserve the `ABC-ensem-*.mat` screen, ranked MAT files and matching `complete-ensem-*.mat` record in the same output folder. The `m11` safeguards also apply to fits made under `m12`.
+Keep the calibration data available in the input folder. Preserve the `ABC-ensem-*.mat` screen, ranked MAT files and matching `complete-ensem-*.mat` record in the same output folder. The `m11` safeguards also apply to fits made under `m13`.
 
 - The fit driver assigns a run ID and fingerprints the calibration observations and calendar. It publishes the completion record only after checking the screen and all saved ranks.
-- A direct forecast verifies the calibration snapshot and the complete set of saved files, even when requesting fewer ranks. If verification fails, rerun the fit before forecasting.
+- Forecast, fit, ranking and Rt reports verify the calibration snapshot and all saved ranks before use. Set `input_dir` to the original snapshot folder for each reader. An incomplete run requires a fresh fit. Annual origins follow the original month and day, with February 28 used for February 29 in common years.
 - Rolling evaluation refits a changed calibration window, incompatible fit settings, or an incomplete or mixed set of files. Revised observations used only for evaluation lead to rescoring with the existing fit. Use `refit=True` to force refitting.
 - A skipped refit produces no score rows for that origin. Inspect `R.notes` for the reason. In the quick start, `runs.statuses` records the area, success flag, reason and run ID for every requested area.
 
@@ -210,6 +210,22 @@ With a fixed seed, the search, bootstrap observations, refit starts and forecast
 With `method1=0` and `dist1=2`, each rank has its own Pearson dispersion estimate. To reproduce the older rolling estimate, refit with `fit_settings={"dispersionMethod": "legacy"}`. Ranked and ensemble point scores use the nonnegative issued predictive median. Trajectory files also report `model_median` and `predictive_mean`.
 
 ## Outputs
+
+Every driver fit has a run ID. The returned `runs[i].archiveDir` contains the complete archived fit. Each report has its own sibling directory, including multiple forecasts from one fit. The flat output filenames remain available for existing scripts. To locate completed forecasts for one fit, read the manifests.
+
+```python
+from pathlib import Path
+import json
+
+root = Path(runs[0].archiveDir).parent
+for file in sorted(root.glob("forecast-*/manifest.json")):
+    report = json.loads(file.read_text())
+    print(file.parent, report["calibrationperiod1"], report["horizon"], report["scored"])
+```
+
+For a rolling evaluation, `R.archiveDir` holds the summary, scores and any logs. `R.forecastDirs` identifies the individual forecast archives. See the [output guide](../README.md#output-files) for storage, restoration and separate fit and predictive calibration tables.
+
+`sp.subepidemicParameterMask(npatches, flag1, method1)` returns the applicable coordinates and placeholders. Inactive bounds do not change the search, and inactive parameters have no uncertainty estimates. The fitter preserves component labels when effective constraints differ.
 
 The files have the names and columns the main README lists (`complete-ensem-*.mat`, `ABC-ensem-*.mat`, `modifiedLogisticPatch-ensem-*-rank-k.mat`, `ranked(k)-*.csv`, `Ensemble(k)-*.csv`, `quantile-*`, `param-*`, `PII-*`, `performance-*`, `Rt-*`, `doublingTimes-*`, `rolling-forecast-*`). CSV numbers have 15 significant digits. The MAT files are in MATLAB's version 5 format and hold the variables the plotting and forecast functions read (`RMSES`, `PS`, `Phatss`, `curves`, `data1`, `P0`, `AICc_best`, `bootstrapDiagnostics`, ...), not the whole workspace MATLAB saves. `sp.load_mat(path)` reads one; a fit made in one language has not been tested with the plotting functions of the other.
 
@@ -227,7 +243,7 @@ The files have the names and columns the main README lists (`complete-ensem-*.ma
 
 ## Tests and validation
 
-From the repository root, install the test dependencies and run the two focused groups. The [regression workflow](../.github/workflows/regression.yml) also runs the full Python suite.
+From the repository root, install the test dependencies and run the focused groups. The [regression workflow](../.github/workflows/regression.yml) also runs the full Python suite.
 
 ```bash
 cd python
@@ -239,7 +255,10 @@ python3 -m pytest -q tests/test_rolling_safeguards.py tests/test_seeded_starts.p
 # m12 search, verification, settings and version consistency
 python3 -m pytest -q tests/test_adaptive_threshold.py tests/test_settings_options.py tests/test_version.py
 
-# Full suite, including both groups
+# m13 archives, readers, annual dates and constraints
+python3 -m pytest -q tests/test_run_exports.py tests/test_fit_readers.py tests/test_annual_origins.py tests/test_parameter_constraints.py
+
+# Full suite, including all groups
 python3 -m pytest -q
 ```
 
@@ -276,7 +295,7 @@ The six Python figures use fit revision `m5` with the bundled U.S. series (colum
 
 The [machine-readable Python table](docs/validation/quickstart_python_m5.csv) gives the full-precision onset threshold, AICc and parameter estimates, one row per component. The [December 5 MATLAB comparison](docs/validation/quickstart_vs_matlab.txt) records the earlier `m3` run.
 
-**Compare current fits under `m12`**
+**Compare current fits under `m13`**
 
 First [run `make_readme_figures` in MATLAB](../README.md#regenerating-the-figures) with the bundled defaults, including both adaptive searches. Then run the following command in the `python` folder of the same working copy. It reuses a matching Python fit from the figure run above or fits the model if needed.
 
@@ -286,7 +305,7 @@ python docs/validation/quickstart_vs_matlab.py --output ./output-reference --par
 
 The comparison lists the number of components, onset threshold and AICc at each rank, then checks rank-one growth parameters and dispersion when the two implementations select the same model. The thresholds for flagging numerical differences are 0.0001 for the onset threshold, 0.001 for AICc and 0.2% relative tolerance (plus an absolute tolerance of 1e-8) for rank-one parameter estimates.
 
-Under `m12`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m12.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
+Under `m13`, the script requires `--output` because the bundled table comes from `m5`. For a serial run, omit `--parallel` from both commands. To save the new table, add `--save-python ./output-reference/quickstart_python_m12.csv` to the comparison command. Preserve `quickstart_python_m5.csv` for the [local sensitivity example](../docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check).
 
 ### Bounds of `r` by model (fit revision `m2`)
 

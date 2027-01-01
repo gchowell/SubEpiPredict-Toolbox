@@ -10,24 +10,43 @@ from pathlib import Path
 
 import numpy as np
 
-from .errors import subepidemicWarning
+from .errors import SubEpiPredictError, subepidemicWarning
 from .refinement import PROFILE_COLUMNS
 
 
-def _read_profile(source):
+def _read_profile(source, input_dir):
     """Read just the trace, even when the ABC file also stores optimizer objects."""
     if isinstance(source, (str, os.PathLike)):
+        from scipy.io import loadmat
+
         path = Path(source)
-        if path.suffix.lower() == ".csv":
+        csv_source = path.suffix.lower() == ".csv"
+        if csv_source:
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 reader = csv.reader(stream)
                 if next(reader, None) != PROFILE_COLUMNS:
                     raise ValueError("Expected a refinementProfile CSV with the nine standard columns.")
                 source = list(reader)
-        else:
-            from scipy.io import loadmat
+            suffix = "-refinementProfile.csv"
+            if not path.name.endswith(suffix):
+                return _read_profile(source, input_dir)
+            path = path.with_name(path.name[:-len(suffix)] + ".mat")
+        # User-supplied matrices and standalone profiles have no fit identity.
+        # A driver-generated ABC file and its CSV must agree with the run.
+        if not csv_source or path.is_file():
+            saved = loadmat(path, variable_names=["refinementProfile", "fitRunId"])
+            if np.size(saved.get("fitRunId", [])):
+                from ._fit_records import verified_screen
 
-            source = loadmat(path, variable_names=["refinementProfile"])
+                verified_screen(path, input_dir, saved["fitRunId"].item())
+                if csv_source:
+                    observed = _read_profile(source, input_dir)
+                    expected = _read_profile(saved, input_dir)
+                    if observed.shape != expected.shape or not np.allclose(
+                            observed, expected, rtol=1e-13, atol=0.0, equal_nan=True):
+                        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Profile CSV disagrees with its ABC file.")
+            if not csv_source:
+                source = saved
     if isinstance(source, Mapping):
         if "refinementProfile" not in source:
             raise ValueError("Missing refinementProfile. Pass the ABC file or fit.screen.")
@@ -42,7 +61,7 @@ def _read_profile(source):
     return profile
 
 
-def _local_rows(source, nCandidate, parentThreshold):
+def _local_rows(source, nCandidate, parentThreshold, input_dir="./input"):
     """Use the recorded choice. Failed and partly active trials never enter a panel."""
     for value, name in ((nCandidate, "nCandidate"), (parentThreshold, "parentThreshold")):
         if value is not None and (isinstance(value, bool) or not isinstance(value, Real)
@@ -50,7 +69,7 @@ def _local_rows(source, nCandidate, parentThreshold):
             raise ValueError(f"{name} must be a finite nonnegative number.")
     if nCandidate is not None and (nCandidate < 2 or nCandidate != int(nCandidate)):
         raise ValueError("nCandidate must be an integer of at least 2.")
-    profile = _read_profile(source)
+    profile = _read_profile(source, input_dir)
     if not len(profile):
         return profile, True
     valid = (np.isfinite(profile).all(axis=1) & (profile[:, 0] >= 2)
@@ -123,18 +142,19 @@ def _draw(fig, rows, complete):
                bbox_to_anchor=(.52, .02), frameon=False, fontsize=10.5, labelcolor=navy)
 
 
-def plotThresholdSensitivity(source, nCandidate=None, parentThreshold=None):
+def plotThresholdSensitivity(source, nCandidate=None, parentThreshold=None, *, input_dir="./input"):
     """Return a two-panel Matplotlib figure, or None for an empty adaptive profile.
 
     Pass fit.screen, an ABC MAT file, a refinementProfile CSV file or the
-    nine-column matrix. By default the lowest-scoring local winner determines
+    nine-column matrix. Set input_dir for driver files fitted on custom data.
+    By default the lowest-scoring local winner determines
     the bracket. Optionally select a component count and a coarse parent
     threshold. The AICc reference is that bracket's winner. The line at 2 is
     a visual guide and does not define a confidence interval.
 
     Example: fig = plotThresholdSensitivity(fit.screen, nCandidate=2)
     """
-    rows, complete = _local_rows(source, nCandidate, parentThreshold)
+    rows, complete = _local_rows(source, nCandidate, parentThreshold, input_dir)
     if not len(rows):
         return None
     import matplotlib.pyplot as plt

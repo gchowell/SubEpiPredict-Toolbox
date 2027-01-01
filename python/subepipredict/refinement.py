@@ -143,7 +143,7 @@ def refine_screen(ranks, params, terms, diagnostics, upper, context, data, dist,
             score, fit, penalty, *_ = getAICc(method, dist, n, flag, 1, value, y.size, 0, adjust, ub > lb)
             if not math.isfinite(score):
                 return _Point(q, success=True, active=n)
-            p, _, _ = subepidemicOrderLabels(p, n, 0, q, anchor)
+            p, _, _ = subepidemicOrderLabels(p, n, 0, q, anchor, lb, ub)
             return _Point(q, score, p, (fit, penalty), onset(q, p), True, n)
 
         # A failed fit remains a geometric boundary. Never jump over one.

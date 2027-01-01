@@ -1,7 +1,8 @@
 function [dates, lookupDate, hasFollowup] = subepidemicForecastDates(firstDate,DT,timelags,nFit,horizon,stamp,verificationDate)
 % Calendar for plots, CSV rows and verification of a saved fit.
 % timelags counts all rows removed by the calibration window and leading zeros.
-stampDate = datevec(datenum(stamp,'mm-dd-yyyy'));
+stampDate = stamp;
+if DT ~= 365, stampDate = datevec(datenum(stamp,'mm-dd-yyyy')); end
 subepidemicSnapshotRows(firstDate,DT,stampDate,timelags + nFit);
 indices = timelags + (0:nFit+horizon-1)';
 if DT == 365

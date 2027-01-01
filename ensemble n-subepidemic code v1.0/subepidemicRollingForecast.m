@@ -185,8 +185,12 @@ nLatest=size(latest,1);
 
 % number of data rows up to each date; later data needed: rows+1 ... rows+horizon
 if DT==365
-    dv=datevec(dateNumbers);
-    rowsAtDate=dv(:,1)-datevecfirst1(1)+1;
+    % Validate all origins and the available follow-up before writing any snapshot.
+    rowsAtDate=zeros(nDates,1);
+    for k=1:nDates
+        rowsAtDate(k)=subepidemicSnapshotRows(datevecfirst1,DT,dateNumbers(k),[],'SubEpiPredict:RollingInput');
+    end
+    subepidemicSnapshotRows(datevecfirst1,DT,datevecend1,nLatest,[]);
     onGrid=true(nDates,1);
 else
     steps=(dateNumbers-datenum(datevecfirst1))/DT;
@@ -216,6 +220,8 @@ for k=1:nDates, notes{k}=''; end
 fprintf('\nRolling forecasts: %d date(s) from %s to %s, horizon %d, area %d, %s %s %s (%s).\n', ...
     nDates,datestr(dateNumbers(1),'mm-dd-yyyy'),datestr(dateNumbers(end),'mm-dd-yyyy'),forecastingperiod,outbreakx,cadtemporal,caddisease,datatype,cadregion);
 
+rollingFolder=subepidemicRunExport('start','rolling','');
+forecastDirs=cell(nDates,1);
 scores=zeros(0,10);
 for k=1:nDates
 
@@ -326,7 +332,7 @@ for k=1:nDates
                 status(k,7)=toc(timeStart);
                 notes{k}=strtrim([notes{k} ' skipped: ' fitStatus.reason]);
                 if quiet
-                    writeLog(cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText);
+                    writeLog(rollingFolder,cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText);
                     fprintf('Fit: skipped. %s\n',fitStatus.reason);
                 end
                 continue
@@ -341,10 +347,10 @@ for k=1:nDates
         % ---- forecast and scores
         byHorizon=[];
         if quiet
-            consoleText=[consoleText evalc('[~,~,~,byHorizon,atLead]=plotForecast_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1,expectedRunId);')];
-            logName=writeLog(cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText);
+            consoleText=[consoleText evalc('[~,~,~,byHorizon,atLead,forecastDirs{k}]=plotForecast_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1,expectedRunId);')];
+            logName=writeLog(rollingFolder,cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText);
         else
-            [~,~,~,byHorizon,atLead]=plotForecast_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1,expectedRunId);
+            [~,~,~,byHorizon,atLead,forecastDirs{k}]=plotForecast_subepidemicFramework(outbreakx,dateString,forecastingperiod,weight_type1,expectedRunId);
         end
         nWarningsForecast=numel(subepidemicWarningLog('get'));
         nWarnings=nWarnings+nWarningsForecast;
@@ -404,11 +410,17 @@ R.scoresColumns={'date number','model','horizon','MAE','MSE','Coverage 95%PI','W
 R.summary=summary;
 R.summaryColumns=summaryColumns;
 R.horizon=forecastingperiod;
+R.archiveDir=rollingFolder;
+R.forecastDirs=forecastDirs;
+metadata=struct('dates',{R.dates},'status',status,'notes',{notes}, ...
+    'area',outbreakx,'horizon',forecastingperiod,'weight_type1',weight_type1, ...
+    'calibrationperiod1',calibrationLength,'forecasts',{forecastDirs},'scored',~isempty(scores));
 R.scoresFile='';
 R.summaryFile='';
 
 nScored=sum(status(:,5)==1);
 if nScored==0
+    subepidemicRunExport('finish',rollingFolder,'rolling','',metadata);
     fprintf('\nRolling forecasts: no date was scored.\n');
     for k=1:nDates
         fprintf('  %s  %s\n',R.dates{k},notes{k});
@@ -423,12 +435,13 @@ fileTag=strcat('onsetfixed-',num2str(onsetFixed),'-flag1-',num2str(flag1(1)),'-m
 dv=datevec(scores(:,1));
 T=array2table([dv(:,1:3) scores(:,2:end)]);
 T.Properties.VariableNames=[{'year','month','day'} R.scoresColumns(2:end)];
-R.scoresFile=strcat('./output/rolling-forecast-scores-',fileTag);
+R.scoresFile=strcat(rollingFolder,filesep,'rolling-forecast-scores-',fileTag);
 writetable(T,R.scoresFile);
 T=array2table(summary);
 T.Properties.VariableNames(1:numel(summaryColumns))=summaryColumns;
-R.summaryFile=strcat('./output/rolling-forecast-summary-',fileTag);
+R.summaryFile=strcat(rollingFolder,filesep,'rolling-forecast-summary-',fileTag);
 writetable(T,R.summaryFile);
+subepidemicRunExport('finish',rollingFolder,'rolling','',metadata);
 
 % table on the screen
 if forecastingperiod<=6
@@ -503,8 +516,8 @@ end
 
 end
 
-function logName=writeLog(cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText)
-logName=strcat('./output/rolling-log-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',dateString,'.txt');
+function logName=writeLog(rollingFolder,cadtemporal,caddisease,datatype,cadregion,outbreakx,dateString,consoleText)
+logName=strcat(rollingFolder,filesep,'rolling-log-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',dateString,'.txt');
 fid=fopen(logName,'w');
 if fid>0
     fwrite(fid,consoleText);

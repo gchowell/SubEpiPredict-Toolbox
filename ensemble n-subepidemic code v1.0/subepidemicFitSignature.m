@@ -51,7 +51,8 @@ function varargout = subepidemicFitSignature(saved)
 %   'm10' Separate random streams and generate starts on free coordinates.
 %   'm11' Estimate empirical dispersion from each ranked fit.
 %   'm12' Enhance selected grid fits, refine thresholds and verify the winner.
-fitRevision = 'm12';
+%   'm13' Respect component-specific constraints and exclude unused coordinates.
+fitRevision = 'm13';
 
 reportOnly = {'PIIscale','evidenceRatioLimit','notIdentifiedRatio','baselineWindow','maxSkippedRefitFraction', ...
     'plotThresholdSensitivity'};

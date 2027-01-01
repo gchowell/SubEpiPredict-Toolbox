@@ -102,7 +102,7 @@ for n=counts(:).'
                     if isfinite(aic)
                         probe.score=aic;
                         probe.parts=[fitTerm penalty];
-                        probe.p=subepidemicOrderLabels(p,n,0,threshold,ctx.I0);
+                        probe.p=subepidemicOrderLabels(p,n,0,threshold,ctx.I0,lb,ub);
                         probe.onset=info.lastOnset;
                     end
                 end

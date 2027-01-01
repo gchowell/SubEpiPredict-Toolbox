@@ -4,6 +4,15 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.0+m13 — unreleased (fit revision m13)
+
+- Refit after upgrading. The new fit revision preserves labels for components with different constraints and excludes unused model parameters from estimation and uncertainty summaries. Custom bounds for an unused coordinate have no effect.
+- Every completed driver fit has its own archive under `output/runs/<fitRunId>/fit`. Forecasts and diagnostic exports get separate subfolders with manifests. Rolling summaries are archived by invocation. The original flat filenames remain convenient copies of the most recent export of each file.
+- Fit, ranking, reproduction number and forecast readers check the committed run and calibration history. Old surplus ranks cannot reappear in a new fit. Python rolling backups now include the completion record.
+- Annual origins must match the observation anniversary. February 29 falls on February 28 in common years. The synthetic yearly example now uses a consistent anniversary.
+- Fit plots use `performance-calibration-fit-topRanked-*.csv` for the bootstrap data. The forecast driver retains `performance-calibration-topRanked-*.csv` for predictive scores and inverse-WIS weights. An unscored invocation retires matching stale forecast score copies.
+- Added MATLAB and Python regression checks for these six changes.
+
 ## 2.3.0+m12 — unreleased (fit revision m12)
 
 - Refit saved analyses. Both ports enable `adaptiveMultiStart` and `adaptiveThreshold` by default. Disable both for the m11 grid search. The original grid, first-threshold budget, likelihood, AICc and bootstrap rules are unchanged.

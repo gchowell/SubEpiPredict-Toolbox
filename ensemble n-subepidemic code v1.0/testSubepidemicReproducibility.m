@@ -2,7 +2,7 @@ function testSubepidemicReproducibility()
 % Test the production search and random streams without an optimizer.
 saved=rng;
 guard=onCleanup(@() rng(saved)); %#ok<NASGU>
-sig=subepidemicFitSignature(); assert(strcmp(sig.fitRevision,'m12'));
+sig=subepidemicFitSignature(); assert(strcmp(sig.fitRevision,'m13'));
 % The first observation is fixed. Skip any remaining mean below 0.5.
 y=[8;1;4;8;10]; mu=[8;.1;1;4;10];
 [scale,info]=rankedBootstrapDispersion(y,mu,2);

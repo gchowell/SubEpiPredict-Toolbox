@@ -1,10 +1,14 @@
-function [P,group,changed] = subepidemicOrderLabels(P,npatches,onset_fixed,onset_thr,I0)
+function [P,group,changed] = subepidemicOrderLabels(P,npatches,onset_fixed,onset_thr,I0,LB,UB)
 %SUBEPIDEMICORDERLABELS Fixed order for sub-epidemics that start together.
-%   [P,group,changed] = subepidemicOrderLabels(P,npatches,onset_fixed,onset_thr,I0)
+%   [P,group,changed] = subepidemicOrderLabels(P,npatches,onset_fixed,onset_thr,I0,LB,UB)
 %
 %   P        parameter vectors, one per row: [r(1:n) p(1:n) a(1:n) K(1:n) alpha d]
 %   group    the sub-epidemics whose labels are interchangeable (empty: none)
 %   changed  for each row, true if its labels were reordered
+%
+%   LB,UB    optional effective bounds. Supply both for constrained fits.
+%            A group with differing lower or upper bounds keeps its labels.
+%            Omit both only when the group has exchangeable bounds.
 %
 %   WHY. Sub-epidemics that start at time zero from the same value are
 %   interchangeable: swapping their parameters gives exactly the same curve
@@ -57,6 +61,18 @@ if npatches>=2
             elseif npatches>=3
                 group = 2:npatches;
             end
+        end
+    end
+end
+if nargin>5
+    if nargin<7 || numel(LB)~=nz || numel(UB)~=nz
+        error('SubEpiPredict:ParameterDimensionMismatch','Both bounds must have %d entries.',nz);
+    end
+    if numel(group)>=2
+        limits = [reshape(LB(1:4*npatches),npatches,4), ...
+                  reshape(UB(1:4*npatches),npatches,4)];
+        if any(any(diff(limits(group,:),1,1)~=0))
+            group = [];
         end
     end
 end

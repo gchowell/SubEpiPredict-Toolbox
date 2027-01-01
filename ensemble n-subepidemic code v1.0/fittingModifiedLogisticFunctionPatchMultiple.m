@@ -218,7 +218,10 @@ end
 % <=============================================================================================>
 
 Ptrue=[rs_hat ps_hat as_hat Ks_hat alpha_hat d_hat];
-fprintf('\nRanked model %d, estimates [r p a K alpha d]: %s\n',rank1,mat2str(full(Ptrue),5));
+used=subepidemicParameterMask(npatches,flag1,method1);
+shown=full(Ptrue);
+shown(~used)=NaN;
+fprintf('\nRanked model %d, estimates [r p a K alpha d], NaN = inapplicable: %s\n',rank1,mat2str(shown,5));
 fprintf('Bootstrap: %d refits of ranked model %d ...\n',M,rank1);
 
 % <=============================================================================================>
@@ -301,7 +304,7 @@ for real=1:M
     
     % Revision m: the same fixed order of interchangeable sub-epidemics as
     % in the screen, so a refit cannot swap their labels.
-    Phatss(real,:)=subepidemicOrderLabels(Pboot,npatches,onset_fixed,onset_thr,data(1));
+    Phatss(real,:)=subepidemicOrderLabels(Pboot,npatches,onset_fixed,onset_thr,data(1),LB,UB);
     
 end
 
@@ -339,7 +342,8 @@ bootstrapDiagnostics.boundReport=boundReport;
 bootstrapDiagnostics.searchLB=LB;
 bootstrapDiagnostics.searchUB=UB;
 bootstrapDiagnostics.searchIsLog=isLog;
-bootstrapDiagnostics.identifiability=subepidemicIdentifiability(Phatss,LB,UB,npatches,P0,fitSettings.PIIscale);
+bootstrapDiagnostics.parameterMask=used;
+bootstrapDiagnostics.identifiability=subepidemicIdentifiability(Phatss,LB,UB,npatches,P0,fitSettings.PIIscale,[],[],used);
 subepidemicPrintPII(bootstrapDiagnostics.identifiability, ...
     sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
 

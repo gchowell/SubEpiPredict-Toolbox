@@ -12,6 +12,7 @@ Each file is a header-free numeric matrix: one row per regularly spaced observat
 - `<frequency>` is `daily`, `weekly` or `yearly` (`DT = 1`, `7` or `365`).
 - The date is always written with a four-digit year. The fitting file uses `caddate1`; the evaluation file uses `datevecend1`.
 - The date of a fitting file is that of its last row (for weekly data, up to six days later). The forecast driver compares the number of rows with this date and `datevecfirst1` and stops with `SubEpiPredict:SnapshotDateMismatch` when they disagree.
+- Annual fits and rolling forecasts must use the anniversary of the first row. A February 29 series uses February 28 in common years and returns to February 29 in leap years. A later publication date is allowed for the evaluation file. Only observations through the most recent anniversary may appear in it.
 - Names are case-sensitive on Linux, so `caddisease`, `datatype` and `cadregion` must match the filename exactly.
 
 ## Bundled datasets
@@ -21,7 +22,7 @@ Each file is a header-free numeric matrix: one row per regularly spaced observat
 | `cumulative-daily-coronavirus-deaths-USA-<date>.txt` (snapshots taken Apr–May 2020) and `...-05-09-2022.txt` (later series for scoring) | `options.m` (quick start), `options_covid.m`, `options_tutorial.m`, rolling-origin example |
 | `cumulative-daily-coronavirus-cases-USA-<date>.txt` (Apr–May 2020 snapshots) | Available for case forecasts |
 | `cumulative-weekly-monkeypox-cases-USA-11-16-2022.txt`, `...-07-20-2023.txt` | `options_mpx.m` |
-| `cumulative-yearly-monkeypox-cases-USA-11-16-2049.txt`, `...-07-20-2079.txt` | `options_yearly.m` (the weekly series relabeled to demonstrate `DT = 365`; the dates are placeholders) |
+| `cumulative-yearly-monkeypox-cases-USA-07-20-2049.txt`, `...-07-20-2079.txt` | `options_yearly.m` (the weekly series relabeled to demonstrate `DT = 365`; the dates are placeholders) |
 | `daily-SARS-cases-Singapore-04-21-2003.txt` | Singapore SARS fitting snapshot, 56 days through April 21 |
 | `daily-SARS-cases-Singapore-05-05-2003.txt` | Singapore SARS full series and verification snapshot, 70 days through May 5 |
 | `daily-SARS-cases-Singapore-02-25-2003.txt` | Historical copy of the full series named by its start date. Use the May 5 file for forecasting. |

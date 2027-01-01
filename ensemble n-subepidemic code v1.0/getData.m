@@ -17,9 +17,7 @@ else
     data=load(filename1);
 
     % A verification file can be published after its last observation.
-    if size(data,1) > subepidemicSnapshotRows(datevecfirst1,DT,datevecend1)
-        subepidemicSnapshotRows(datevecfirst1,DT,datevecend1,size(data,1));
-    end
+    subepidemicSnapshotRows(datevecfirst1,DT,datevecend1,size(data,1),[]);
 
     dataprov=data';
 
@@ -30,7 +28,7 @@ else
     end
 
     if DT==365
-        first = date1(1) - datevecfirst1(1) + 2;
+        first = subepidemicSnapshotRows(datevecfirst1,DT,date1,[],'SubEpiPredict:TargetDate') + 1;
         if first < 2
             error('SubEpiPredict:TargetDate','The origin precedes the first observation.');
         end

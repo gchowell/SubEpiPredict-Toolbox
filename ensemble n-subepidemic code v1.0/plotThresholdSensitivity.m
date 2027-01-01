@@ -89,16 +89,32 @@ if ischar(source)
     if ~isfile(source)
         error('SubEpiPredict:SensitivitySource','Profile file not found: %s',source)
     end
-    [~,~,ext]=fileparts(source);
-    if strcmpi(ext,'.csv')
+    [folder,name,ext]=fileparts(source);
+    csvSource=strcmpi(ext,'.csv');
+    if csvSource
         source=readCSV(source);
+        suffix='-refinementProfile';
+        if ~endsWith(name,suffix), profile=source; return; end
+        matPath=fullfile(folder,[name(1:end-numel(suffix)) '.mat']);
+        if ~isfile(matPath), profile=source; return; end
     else
-        try
-            source=load(source,'refinementProfile');
-        catch err
-            error('SubEpiPredict:SensitivitySource','Unable to read the ABC refinement profile. %s',err.message)
+        matPath=source;
+    end
+    try
+        saved=load(matPath,'refinementProfile','fitRunId');
+    catch err
+        error('SubEpiPredict:SensitivitySource','Unable to read the ABC refinement profile. %s',err.message)
+    end
+    % A standalone profile has no run ID. Driver-generated profiles must
+    % belong to a complete run, and a CSV must agree with its sibling MAT.
+    if isfield(saved,'fitRunId') && ~isempty(saved.fitRunId)
+        acceptedFit=subepidemicFitRecord('read',matPath);
+        if ~isequal(acceptedFit.fitRunId,saved.fitRunId) || ...
+                (csvSource && ~isequaln(source,saved.refinementProfile))
+            error('SubEpiPredict:IncompleteFit','Threshold profile disagrees with its completed fit.');
         end
     end
+    if ~csvSource, source=saved; end
 end
 if isstruct(source)
     if ~isscalar(source) || ~isfield(source,'refinementProfile')

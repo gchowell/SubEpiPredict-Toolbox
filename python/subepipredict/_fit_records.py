@@ -17,7 +17,7 @@ import numpy as np
 from .errors import SubEpiPredictError
 from .io import from_json, load_mat, save_mat, to_json
 from .search import unique_rows_stable
-from .settings import subepidemicFitSignature
+from .settings import FIT_REVISION, subepidemicFitSignature
 from .utils import Struct, data_file_name, load_matrix, resolve_input_file
 
 
@@ -100,11 +100,25 @@ def _file_digest(path):
     return digest.hexdigest()
 
 
+def verified_screen(screen, input_dir, expected_run):
+    """Verify a driver-generated ABC file when only its path is available."""
+    screen = Path(screen)
+    _require(screen.name.startswith("ABC-"), "Invalid saved screen filename")
+    stem = screen.stem[len("ABC-"):]
+    names = Struct(
+        cadfilename2=screen.name,
+        abc_mat=lambda: screen,
+        ranked_mat=lambda k: screen.with_name(f"modifiedLogisticPatch-{stem}-rank-{k}.mat"),
+    )
+    return verified_fit(names, None, input_dir, expected_run=expected_run)
+
+
 def verified_fit(names, opts, input_dir, *, settings=None, expected_run=None):
     """Check the snapshot and every member, including ranks beyond a plotted subset.
 
-    Rolling reuse also checks the original fit settings. A direct forecast
-    may request a different seed, reporting settings or fewer ranks.
+    Rolling reuse also checks the original fit settings. Direct reports
+    may use another forecast seed or rank subset. With no caller options
+    (standalone helpers), recover the input identity from verified rank 1.
     """
     marker = _marker(names)
     _require(marker.is_file(), "Missing completion record for " + names.cadfilename2)
@@ -116,20 +130,17 @@ def verified_fit(names, opts, input_dir, *, settings=None, expected_run=None):
                  and len(record.fitRunId) == 32 and count == record.topmodelsx.item()
                  and 1 <= count <= record.topmodelsRequested.item() and len(digests) == count + 1,
                  "Invalid completion record")
+        signature = from_json(record.fitSignatureJSON)
+        _require(signature.get("fitRevision") == FIT_REVISION and isinstance(signature.get("settings"), dict),
+                 "Outdated or missing fit signature")
         if expected_run is not None:
-            _require(record.fitRunId == expected_run, "The fit changed before forecasting")
+            _require(record.fitRunId == expected_run, "The fit changed before reporting")
         if settings is not None:
             requested = 1 if opts.npatches_fixed == 1 else opts.topmodelsx
             _require(record.M.item() == opts.B and record.numstartpoints.item() == opts.numstartpoints
                      and record.topmodelsRequested.item() == requested, "Fit options changed")
-            same, changes = subepidemicFitSignature(from_json(record.fitSignatureJSON), settings, compare=True)
+            same, changes = subepidemicFitSignature(signature, settings, compare=True)
             _require(same, "Fit settings changed: " + ", ".join(changes))
-        filename = data_file_name(opts.cumulative1, names.cadtemporal, names.caddisease,
-                                  names.datatype, names.cadregion, names.caddate1)
-        source = load_matrix(resolve_input_file(filename, input_dir))
-        column = source[:, int(names.outbreakx) - 1]
-        _require(record.calibrationFingerprint == _fingerprint(names, opts, column),
-                 "Calibration data or calendar changed")
         # The completion record must still describe the saved run, even
         # if the record itself was edited or only partly restored.
         first = load_mat(names.ranked_mat(1))
@@ -138,6 +149,25 @@ def verified_fit(names, opts, input_dir, *, settings=None, expected_run=None):
             _require(np.array_equal(first[field], record[field]), "Completion record mismatch for " + field)
         for _, path in _members(names, count):
             _require(digests.get(path.name) == _file_digest(path), "Changed fit file " + path.name)
+        if opts is None:
+            opts = Struct(DT=first.DT.item(), datevecfirst1=first.datevecfirst1,
+                          cumulative1=first.cumulative1.item(), calibrationperiod1=first.calibrationperiod1.item())
+            names = Struct(cadfilename2=first.datafilename2[:-4], outbreakx=first.outbreak1.item(),
+                           cadtemporal=first.cadtemporal, caddisease=first.caddisease, datatype=first.datatype,
+                           cadregion=first.cadregion, caddate1=first.caddate1)
+        filename = data_file_name(opts.cumulative1, names.cadtemporal, names.caddisease,
+                                  names.datatype, names.cadregion, names.caddate1)
+        try:
+            datapath = resolve_input_file(filename, input_dir)
+        except FileNotFoundError as exc:
+            raise SubEpiPredictError(
+                "SubEpiPredict:IncompleteFit",
+                f"Missing calibration snapshot {filename}. Restore it or set input_dir to its folder.",
+            ) from exc
+        source = load_matrix(datapath)
+        column = source[:, int(names.outbreakx) - 1]
+        _require(record.calibrationFingerprint == _fingerprint(names, opts, column),
+                 "Calibration data or calendar changed")
         return Struct(runId=record.fitRunId, count=count, calibrationFingerprint=record.calibrationFingerprint)
     except SubEpiPredictError:
         raise

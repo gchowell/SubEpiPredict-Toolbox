@@ -124,12 +124,12 @@ end
 % Revision i: warnings of this run are collected and listed at its end.
 subepidemicWarningLog('start');
 
-% Revision h: use the ranked models the saved fit holds, if options.m asks for
-% more (subepidemicAvailableTopModels.m).
-topmodels1=subepidemicAvailableTopModels(topmodels1,npatches_fixed,onset_fixed,smoothfactor1, ...
-    strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1), ...
-    flag1_INP,method1,dist1,calibrationperiod1);
+% Check the entire committed fit before loading any individual rank.
+[topmodels1,acceptedFit,fitFiles]=subepidemicAvailableTopModels(topmodels1,npatches_fixed, ...
+    onset_fixed,smoothfactor1,cadfilename2,flag1_INP,method1,dist1,calibrationperiod1, ...
+    outbreakx,datevecfirst1,DT,cumulative1_INP);
 
+exportFolder=subepidemicRunExport('start','rt',acceptedFit.fitRunId);
 % Random seed, if the setting rngSeed is given (subepidemicSeed.m).
 rngInfo=subepidemicSeed('plotReproductionNumber');
 
@@ -203,7 +203,12 @@ for run_id=-1
         % <================================ Load model results ====================================>
         % <========================================================================================>
 
-        load (strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flagss2(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rankx),'.mat'))
+        requestedRank=rankx;
+        fitRunId=[]; rank1=[];
+        load([fitFiles.prefix num2str(requestedRank) '.mat'])
+        if ~isequal(fitRunId,acceptedFit.fitRunId) || ~isequal(rank1,requestedRank)
+            error('SubEpiPredict:IncompleteFit','Rank %d changed during reporting.',requestedRank);
+        end
 
         datevecfirst1=datevecfirst1_INP2;
 
@@ -375,7 +380,8 @@ for run_id=-1
 
         elseif DT==365
 
-             years1=wave(1)+timelags:wave(4);
+            % One calendar year per row, including when the span contains leap days.
+            years1=wave(1)+timelags+(0:numel(timevect2)-1);
 
             set(gca,'XTick',0:1:length(years1)-1);
             set(gca, 'XTickLabel', strcat('\fontsize{14}',num2str(years1')));
@@ -464,7 +470,7 @@ for run_id=-1
 
         elseif DT==365
 
-             years1=wave(1)+timelags:wave(4);
+            years1=wave(1)+timelags+(0:numel(timevect2)-1);
 
             set(gca,'XTick',0:1:length(years1)-1);
             set(gca, 'XTickLabel', strcat('\fontsize{14}',num2str(years1')));
@@ -497,7 +503,7 @@ for run_id=-1
         % part of the name, as for the other csv files. Before, the Rt files of
         % two different fits of one series had the same name and the later run
         % overwrote the earlier one.
-        writetable(T,strcat('./output/Rt-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,strcat(exportFolder,filesep,'Rt-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         % <=========================================================================================>
@@ -526,8 +532,8 @@ for run_id=-1
         h=area(timevect2',[LB1' UB1'-LB1'],'LineStyle','--');
         hold on
 
-        h(1).FaceColor = [1 1 1];
-        h(2).FaceColor = [0.8 0.8 0.8];
+        set(h(1),'FaceColor',[1 1 1]);
+        set(h(2),'FaceColor',[0.8 0.8 0.8]);
 
         %line1=plot(timevect2,quantile(curvesforecasts2',0.5),'r-')
 
@@ -578,7 +584,7 @@ for run_id=-1
             
         elseif DT==365
 
-             years1=wave(1)+timelags:wave(4);
+            years1=wave(1)+timelags+(0:numel(timevect2)-1);
 
             set(gca,'XTick',0:1:length(years1)-1);
             set(gca, 'XTickLabel', strcat('\fontsize{14}',num2str(years1')));
@@ -607,4 +613,8 @@ for run_id=-1
 end
 
 % Revision i: list the toolbox's warnings of this run once more (subepidemicWarningLog.m).
+subepidemicRunExport('finish',exportFolder,'rt',acceptedFit.fitRunId, ...
+    struct('area',outbreakx,'origin',caddate1,'calibrationperiod1',calibrationperiod1, ...
+    'horizon',forecastingperiod_INP,'meanGI',mean_GI1_INP,'varianceGI',var_GI1_INP, ...
+    'typeGI',type_GId1_INP,'minimumCoverage',minGIcoverage_INP));
 subepidemicWarningLog('summary','plotReproductionNumber');

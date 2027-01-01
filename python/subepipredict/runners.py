@@ -6,11 +6,12 @@ import os
 
 import numpy as np
 
-from ._fit_records import begin_fit, complete_fit
+from ._exports import archive_fit
+from ._fit_records import _marker, begin_fit, complete_fit
 from .aicc import get_nparams
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .fitting import fittingModifiedLogisticFunctionPatchABC, fittingModifiedLogisticFunctionPatchMultiple
-from .io import OutputNames, save_mat, to_json
+from .io import OutputNames, check_snapshot, save_mat, snapshot_rows, to_json
 from .optionsets import options as default_options
 from .optionsets import resolve_options
 from .scores import subepidemicEvidenceRatios
@@ -142,10 +143,15 @@ def Run_Fit_subepidemicFramework(
     # <==============================================================================>
     # <============ Load data and proceed to parameter estimation ===================>
     # <==============================================================================>
+    if DT == 365:
+        snapshot_rows(opts.datevecfirst1, caddate1, DT, origin_error="SubEpiPredict:SnapshotDateMismatch")
     datapath = resolve_input_file(datafilename1, input_dir)
     source = load_matrix(datapath)  # time series dataset (rows=time, cols=regions/areas)
     if source.size == 0:
         raise SubEpiPredictError("SubEpiPredict:EmptyData", "The dataset is empty")
+
+    if DT == 365:
+        check_snapshot(opts.datevecfirst1, caddate1, DT, source.shape[0])
 
     # Several areas: each area is fitted and saved as if the driver had been
     # called for that area alone.
@@ -340,12 +346,15 @@ def Run_Fit_subepidemicFramework(
                 print("Ranked model %d complete." % rank1)
 
         complete_fit(names, identity, topmodelsx, topmodelsRequested, opts, signature, data1)
-        results.statuses.append(Struct(area=outbreak1, success=True, reason="", runId=identity.fitRunId))
+        archive_dir = archive_fit(names, identity, files, _marker(names), opts, fitSignature,
+                                  datafilename1, len(data1))
+        results.statuses.append(Struct(area=outbreak1, success=True, reason="", runId=identity.fitRunId,
+                                       archiveDir=archive_dir))
         results.append(
             Struct(
                 outbreakx=outbreak1, caddate1=caddate1, RMSES=RMSESx, PS=PS, relativelik_i=relativelik_i,
                 evidenceRatio=evidenceRatio, topmodelsx=topmodelsx, timelags=timelags, data1=data1,
-                screen=screen, ranked=ranked, files=files, rngInfo=rngInfo, fitSignature=fitSignature, **identity,
+                screen=screen, ranked=ranked, files=files, archiveDir=archive_dir, rngInfo=rngInfo, fitSignature=fitSignature, **identity,
             )  # fmt: skip
         )
 

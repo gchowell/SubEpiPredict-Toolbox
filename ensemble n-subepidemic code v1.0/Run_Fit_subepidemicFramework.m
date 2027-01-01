@@ -196,10 +196,17 @@ flag1=flag1_INP; % Sequence of subepidemic growth models considered in epidemic 
 % <==============================================================================>
 
 %pause(10*rand)
+if DT==365
+    subepidemicSnapshotRows(datevecfirst1,DT,caddate1,[],'SubEpiPredict:SnapshotDateMismatch');
+end
 data=load(strcat('./input/',datafilename1)); % load time series dataset (rows=time, cols=regions/areas)
 
 if isempty(data)
     error('The dataset is empty')
+end
+
+if DT==365
+    subepidemicSnapshotRows(datevecfirst1,DT,caddate1,size(data,1));
 end
 
 dataprov=data';
@@ -222,7 +229,7 @@ if any(outbreakList>size(dataprov,1))
         'outbreakx = %s, but the data file %s has %d column(s).',mat2str(outbreakList),datafilename1,size(dataprov,1));
 end
 
-fitStatus=repmat(struct('area',[],'success',false,'reason','','runId',''),size(outbreakList));
+fitStatus=repmat(struct('area',[],'success',false,'reason','','runId','','archiveDir',''),size(outbreakList));
 for areaIndex=1:numel(outbreakList)
     outbreak1=outbreakList(areaIndex);
     fitStatus(areaIndex).area=outbreak1;
@@ -245,6 +252,9 @@ for areaIndex=1:numel(outbreakList)
     rngInfo=subepidemicSeed(sprintf('Run_Fit_subepidemicFramework, area %d',outbreak1));
 
     data=load(strcat('./input/',datafilename1));
+    if DT==365
+        subepidemicSnapshotRows(datevecfirst1,DT,caddate1,size(data,1));
+    end
     dataprov=data';
 
     data1=dataprov(outbreak1,:)';
@@ -484,6 +494,11 @@ for areaIndex=1:numel(outbreakList)
         'topmodelsx',topmodelsx,'topmodelsRequested',topmodelsRequested,'M',M, ...
         'numstartpoints',numstartpoints,'fitSignature',fitSignature);
     subepidemicFitRecord('commit',fitFiles,record);
+    fitStatus(areaIndex).archiveDir=subepidemicRunExport('fit',fitFiles,record, ...
+        struct('area',outbreak1,'origin',caddate1,'source',datafilename1,'DT',DT, ...
+        'calibrationperiod1',calibrationperiod1,'actualRows',size(data1,1), ...
+        'flag1',flag1,'method1',method1,'dist1',dist1,'npatches_fixed',npatches_fixed, ...
+        'onset_fixed',onset_fixed,'smoothfactor1',smoothfactor1));
     fitStatus(areaIndex).runId=fitRunId;
     fitStatus(areaIndex).success=true;
 end

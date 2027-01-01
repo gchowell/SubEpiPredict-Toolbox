@@ -114,6 +114,7 @@ from .scores import (
 from .search import (
     lhsdesign,
     subepidemicOrderLabels,
+    subepidemicParameterMask,
     subepidemicSearchSpace,
     subepidemicStartPoints,
     subepidemicUnitMap,
@@ -140,7 +141,7 @@ from .utils import (
     rng,
 )
 
-__version__ = "2.3.0+m12"
+__version__ = "2.3.0+m13"
 
 import types as _types
 

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._fit_records import verified_fit
+from ._exports import RunExport
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .figures import (
     COMPONENT_COLORS,
@@ -32,7 +34,7 @@ from .forecast import (
     _doubling_summary,
     _interval_panel,
     load_ranked,
-    subepidemicAvailableTopModels,
+    _retained_ranks,
     subepidemicSkippedRefits,
 )
 from .identifiability import sci_interval, subepidemicIdentifiability, subepidemicPrintPII, subepidemicWritePII
@@ -45,7 +47,7 @@ from .optionsets import options_Rt as default_options_Rt
 from .optionsets import resolve_options
 from .rt import get_Rt
 from .scores import _clip0, computeforecastperformance, computeWIS
-from .search import subepidemicSearchSpace
+from .search import subepidemicParameterMask, subepidemicSearchSpace
 from .search import unique_rows_stable as unique_rows
 from .settings import resolve_fit_settings, subepidemicSeed
 from .utils import num2ordinal, num2str, quantile
@@ -76,11 +78,16 @@ def plotFit_subepidemicFramework(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Plot the fit of the top-ranked models and write their parameter tables.
 
     Port of ``plotFit_subepidemicFramework.m``. Run
     :func:`Run_Fit_subepidemicFramework` with the same options first.
+
+    Set input_dir to the original calibration snapshot folder when using
+    custom data. Every member of the saved fit is checked before reporting.
 
     Figures: 300+k, the bootstrap distributions of r, p, a and K of every
     sub-epidemic of ranked model k (red dashed line: 95% interval; black
@@ -91,7 +98,7 @@ def plotFit_subepidemicFramework(
     Files (names as in MATLAB): ``param-r-``, ``param-p-``, ``param-a-``,
     ``param-K-``, ``param-NB-alpha-``, ``param-NB-d-``, ``PII-`` and
     ``doublingTimes-ranked(k)-...csv`` for each ranked model,
-    ``performance-calibration-topRanked-`` and ``PII-topRanked-...csv``.
+    ``performance-calibration-fit-topRanked-`` and ``PII-topRanked-...csv``.
 
     Returns ``performance``: one row per ranked model, ``[rank, MAE, MSE,
     coverage of the 95% PI, WIS, AICc, relative likelihood]`` over the
@@ -115,7 +122,11 @@ def plotFit_subepidemicFramework(
 
     # A fresh list of warnings for this run.
     subepidemicWarningLog("start")
-    topmodels1 = subepidemicAvailableTopModels(topmodels1, names)
+    committed = verified_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "diagnostics", committed.runId)
+    exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
+
+    topmodels1 = _retained_ranks(topmodels1, committed)
 
     # Random seed (setting rngSeed), for anything below that draws random numbers.
     subepidemicSeed("plotFit_subepidemicFramework", fitSettings, verbose=verbose)
@@ -135,7 +146,7 @@ def plotFit_subepidemicFramework(
 
     for cc, rank1 in enumerate(topmodels1):
 
-        S = load_ranked(names, rank1)
+        S = load_ranked(names, rank1, committed=committed)
         npatches = S.npatches
         onset_thr = S.onset_thr
         flag1 = S.flag1
@@ -163,6 +174,7 @@ def plotFit_subepidemicFramework(
                 % (rank1, 4 * npatches + 2),
             )
         fittedEstimate = S.P0
+        used, _ = subepidemicParameterMask(npatches, flag1, method1)
 
         AICc_rank1.append([rank1, S.AICc_best])
         relativelik_rank1.append([rank1, S.relativelik_i[rank1 - 1]])
@@ -182,15 +194,17 @@ def plotFit_subepidemicFramework(
         param_a = np.array([_ci(as_[:, j]) for j in range(npatches)])
         param_K = np.array([_ci(Ks[:, j]) for j in range(npatches)])
 
-        if verbose:
+        if verbose and used[-2]:
             print(subepidemicParameterLabel("alpha", fittedEstimate[-2], param_alpha[0, 1], param_alpha[0, 2]))
+        if verbose and used[-1]:
             print(subepidemicParameterLabel("d", fittedEstimate[-1], param_d[0, 1], param_d[0, 2]))
 
         # <========================================================================================>
         # <======================= Plot parameter estimates =======================================>
         # <========================================================================================>
+        active_blocks = np.flatnonzero(used[:4 * npatches:npatches])
         if plot:
-            figPar = plt.figure(300 + rank1, figsize=(19, 3.9 * npatches))
+            figPar = plt.figure(300 + rank1, figsize=(4.75 * len(active_blocks), 3.9 * npatches))
         for j in range(npatches):
             blocks = (
                 ("r", rs[:, j], param_r[j], fittedEstimate[j]),
@@ -198,13 +212,14 @@ def plotFit_subepidemicFramework(
                 ("a", as_[:, j], param_a[j], fittedEstimate[2 * npatches + j]),
                 ("K", Ks[:, j], param_K[j], fittedEstimate[3 * npatches + j]),
             )
-            for k, (letter, values, ci, estimate) in enumerate(blocks):
+            for k, index in enumerate(active_blocks):
+                letter, values, ci, estimate = blocks[index]
                 label = subepidemicParameterLabel("%s_%d" % (letter, j + 1), estimate, ci[1], ci[2])
                 if verbose and letter != "r":
                     print(label)
                 if not plot:
                     continue
-                ax = figPar.add_subplot(npatches, 4, 4 * j + k + 1)
+                ax = figPar.add_subplot(npatches, len(active_blocks), len(active_blocks) * j + k + 1)
                 histogram(ax, values)
                 ax.set_xlabel(letter, fontsize=fs)
                 ax.set_title(mathLabel(label), fontsize=fs, fontweight="bold")
@@ -234,24 +249,26 @@ def plotFit_subepidemicFramework(
                 sub, block, sci_interval(block[:, 1], block[:, 2]), fittedEstimate[col0 : col0 + npatches],
                 np.median(Phatss[:, col0 : col0 + npatches], axis=0),
             ])  # fmt: skip
+            # Preserve the file layout without exporting placeholder estimates.
+            tableValues[~used[col0 : col0 + npatches], 1:] = np.nan
             writetable(
-                names.csv("param-%s-ranked(%s)" % (letter, num2str(rank1)), forecastingperiod), tableValues,
+                exports.csv("param-%s-ranked(%s)" % (letter, num2str(rank1)), forecastingperiod), tableValues,
                 ["sub-epidemic", "%s mean" % letter, "%s 95%% CI LB" % letter, "%s 95%% CI UB" % letter,
                  "%s SCI" % letter, "%s estimate" % letter, "%s median" % letter],
             )  # fmt: skip
 
         def errorTable(letter, block, column):
             writetable(
-                names.csv("param-NB-%s-ranked(%s)" % (letter, num2str(rank1)), forecastingperiod),
+                exports.csv("param-NB-%s-ranked(%s)" % (letter, num2str(rank1)), forecastingperiod),
                 np.column_stack([block, sci_interval(block[:, 1], block[:, 2]), fittedEstimate[column],
                                  np.median(Phatss[:, column])]),
                 ["%s mean" % letter, "%s 95%% CI LB" % letter, "%s 95%% CI UB" % letter, "%s SCI" % letter,
                  "%s estimate" % letter, "%s median" % letter],
             )  # fmt: skip
 
-        if method1 in (3, 4, 5):  # save parameter alpha. VAR=mean+alpha*mean; VAR=mean+alpha*mean^2
+        if used[-2]:
             errorTable("alpha", param_alpha, -2)
-        if method1 == 5:
+        if used[-1]:
             errorTable("d", param_d, -1)
 
         # <========================================================================================>
@@ -272,11 +289,13 @@ def plotFit_subepidemicFramework(
                 "current settings; if the bound settings changed since the fit, rerun the fit.",
                 rank1,
             )
-        pii = subepidemicIdentifiability(Phatss, piiLB, piiUB, npatches, fittedEstimate, fitSettings.PIIscale)
+        pii = subepidemicIdentifiability(
+            Phatss, piiLB, piiUB, npatches, fittedEstimate, fitSettings.PIIscale, parameterMask=used
+        )
         piiRanked.append(pii)
         if verbose:
             subepidemicPrintPII(pii, "Parameter identifiability (PII) of ranked model %d" % rank1)
-        subepidemicWritePII(names.csv("PII-ranked(%s)" % num2str(rank1), forecastingperiod), pii)
+        subepidemicWritePII(exports.csv("PII-ranked(%s)" % num2str(rank1), forecastingperiod), pii)
 
         # <========================================================================================>
         # <================================ Plot model fit ========================================>
@@ -348,7 +367,7 @@ def plotFit_subepidemicFramework(
         # <=============================================================================================>
         # <============================== Save file with doubling time estimates =======================>
         # <=============================================================================================>
-        writetable(names.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod), seq_doublingtimes,
+        writetable(exports.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod), seq_doublingtimes,
                    DOUBLING_NAMES)  # fmt: skip
 
         r = computeforecastperformance(data1, data1, calibration_point, curves, 0)
@@ -374,16 +393,18 @@ def plotFit_subepidemicFramework(
     # <============= Save file with top-ranked models' performance metrics (calibration) ===========>
     # <=============================================================================================>
     performance = np.column_stack([ranks, MAES, MSES, PIS, WISS, AICc_rank1[:, 1], relativelik_rank1[:, 1]])
-    writetable(names.csv("performance-calibration-topRanked"), performance,
+    writetable(exports.csv("performance-calibration-fit-topRanked"), performance,
                ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", "AICc", "RelativeLikelihood"])  # fmt: skip
 
     # One file with the PII metrics of every ranked model, for comparing models.
-    subepidemicWritePII(names.csv("PII-topRanked"), piiRanked, topmodels1)
+    subepidemicWritePII(exports.csv("PII-topRanked"), piiRanked, topmodels1)
 
     # List the toolbox's warnings of this run once more.
     if verbose:
         subepidemicWarningLog("summary", "plotFit_subepidemicFramework")
 
+    archive.publish(area=outbreakx, origin=caddate1, calibrationperiod1=opts.calibrationperiod1,
+                    calibrationDistribution="bootstrap samples", settings=fitSettings)
     return performance
 
 
@@ -399,11 +420,16 @@ def plotRankings_subepidemicFramework(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Plot the AICc ranking and the sub-epidemic profiles of the top-ranked models.
 
     Port of ``plotRankings_subepidemicFramework.m``. Reads the ranking
     (``ABC-ensem-...mat``) saved by the fit.
+
+    Set input_dir to the original calibration snapshot folder when using
+    custom data. Every member of the saved fit is checked before reporting.
 
     Figures: 99, AICc, relative likelihood and evidence ratio of the ranked
     models; 100, one panel per ranked model with its sub-epidemic components
@@ -428,7 +454,15 @@ def plotRankings_subepidemicFramework(
 
     topmodelsx = list(range(1, opts.topmodelsx + 1))
 
+    # The ranking plot covers the complete candidate screen, including
+    # candidates not selected for bootstrapping. Validate its parent run.
+    committed = verified_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "rankings", committed.runId)
+    exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
+
     abc = load_mat(names.abc_mat())
+    if abc.get("fitRunId") != committed.runId:
+        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Ranking changed during reporting.")
     RMSES = np.asarray(abc.RMSES, dtype=float).reshape(-1, 3)
     PS = np.asarray(abc.PS, dtype=float)
     relativelik_i = vector(abc.relativelik_i)
@@ -518,7 +552,7 @@ def plotRankings_subepidemicFramework(
         fig100.set_facecolor("white")
         fig100.tight_layout()
 
-    save_mat(names.aicc_bests_mat(topmodelsx[-1]), dict(AICc_bests=AICc_bests.reshape(-1, 1)))
+    save_mat(exports.aicc_bests_mat(topmodelsx[-1]), dict(AICc_bests=AICc_bests.reshape(-1, 1)))
 
     # <=============================================================================================>
     # <============= Save file with top-ranked models' AICc and relative likelihood ================>
@@ -529,13 +563,15 @@ def plotRankings_subepidemicFramework(
         components = np.asarray(abc.rankingComponents).reshape(-1, 2)[index1][idx]
     else:
         components = np.full((len(idx), 2), np.nan)
-    writetable(names.csv("AICc-topRanked"), np.column_stack((performanceTop, components)),
+    writetable(exports.csv("AICc-topRanked"), np.column_stack((performanceTop, components)),
                ["i_th-ranked model", "AICc", "RelativeLikelihood", "neg2_log_likelihood", "complexity_penalty"])
 
     # List the toolbox's warnings of this run once more.
     if verbose:
         subepidemicWarningLog("summary", "plotRankings_subepidemicFramework")
 
+    archive.publish(area=outbreakx, origin=caddate1, calibrationperiod1=opts.calibrationperiod1,
+                    requestedRanks=opts.topmodelsx)
     return performanceTop
 
 
@@ -554,6 +590,8 @@ def plotReproductionNumber(
     output_dir="./output",
     plot=True,
     verbose=True,
+    *,
+    input_dir="./input",
 ):
     """Effective reproduction number of the top-ranked models.
 
@@ -562,6 +600,9 @@ def plotReproductionNumber(
     calibration period and the forecast horizon of ``options_forecast``, and
     Rt is computed from it with the renewal equation and the generation
     interval of ``options_Rt`` (:func:`get_Rt`).
+
+    Set input_dir to the original calibration snapshot folder when using
+    custom data. Every member of the saved fit is checked before reporting.
 
     Figures: 10, trajectories and components; 502, Rt (cyan: every curve;
     red: median and 95% limits); 11, the forecast with its 95% interval.
@@ -596,7 +637,11 @@ def plotReproductionNumber(
 
     # A fresh list of warnings for this run.
     subepidemicWarningLog("start")
-    topmodels1 = subepidemicAvailableTopModels(topmodels1, names)
+    committed = verified_fit(names, opts, input_dir)
+    archive = RunExport(output_dir, "rt", committed.runId)
+    exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
+
+    topmodels1 = _retained_ranks(topmodels1, committed)
 
     # Random seed (setting rngSeed): the forecast noise repeats from run to run.
     subepidemicSeed("plotReproductionNumber", fitSettings, verbose=verbose)
@@ -621,7 +666,7 @@ def plotReproductionNumber(
 
     for cc1, rankx in enumerate(topmodels1, start=1):
 
-        S = load_ranked(names, rankx)
+        S = load_ranked(names, rankx, committed=committed)
         npatches = S.npatches
         onset_thr = S.onset_thr
         flag1 = S.flag1
@@ -707,7 +752,7 @@ def plotReproductionNumber(
         nWhole = int(np.floor(round((ts[-1] - ts[0]) * 100) / 100))
         rowsRt = np.round(np.arange(1, nWhole + 1) * 100).astype(int)
         Rtdata = np.column_stack([ts[rowsRt], Rtmedian[rowsRt - 1], RtLB[rowsRt - 1], RtUB[rowsRt - 1]])
-        writetable(names.csv("Rt-ranked(%s)" % num2str(rank1), forecastingperiod), Rtdata,
+        writetable(exports.csv("Rt-ranked(%s)" % num2str(rank1), forecastingperiod), Rtdata,
                    ["time", "Rt median", "Rt 95%CI LB", "Rt 95% CI UB"])  # fmt: skip
 
         last = Rss[-1, :]
@@ -762,6 +807,8 @@ def plotReproductionNumber(
     if verbose:
         subepidemicWarningLog("summary", "plotReproductionNumber")
 
+    archive.publish(area=outbreakx, origin=caddate1, calibrationperiod1=opts.calibrationperiod1,
+                    settings=fitSettings, rt=vars(ropts), horizon=forecastingperiod)
     return np.array(param_Rt, dtype=float).reshape(-1, 5)
 
 

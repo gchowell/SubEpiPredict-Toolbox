@@ -119,12 +119,12 @@ end
 % Revision i: warnings of this run are collected and listed at its end.
 subepidemicWarningLog('start');
 
-% Revision h: use the ranked models the saved fit holds, if options.m asks for
-% more (subepidemicAvailableTopModels.m).
-topmodels1=subepidemicAvailableTopModels(topmodels1,npatches_fixed,onset_fixed,smoothfactor1, ...
-    strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1), ...
-    flag1_INP,method1,dist1,calibrationperiod1);
+% Check the entire committed fit before loading any individual rank.
+[topmodels1,acceptedFit,fitFiles]=subepidemicAvailableTopModels(topmodels1,npatches_fixed, ...
+    onset_fixed,smoothfactor1,cadfilename2,flag1_INP,method1,dist1,calibrationperiod1, ...
+    outbreakx,datevecfirst1,DT,cumulative1_INP);
 
+exportFolder=subepidemicRunExport('start','diagnostics',acceptedFit.fitRunId);
 % Random seed, if the setting rngSeed is given (subepidemicSeed.m).
 rngInfo=subepidemicSeed('plotFit_subepidemicFramework');
 
@@ -176,7 +176,12 @@ for rank1=topmodels1
 
     % Do not retain a previous rank's fit if the current MAT file omits it.
     clear bestfit bestfit_original P0 bootstrapDiagnostics
-    load (strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rank1),'.mat'))
+    requestedRank=rank1;
+    fitRunId=[]; rank1=[];
+    load([fitFiles.prefix num2str(requestedRank) '.mat'])
+    if ~isequal(fitRunId,acceptedFit.fitRunId) || ~isequal(rank1,requestedRank)
+        error('SubEpiPredict:IncompleteFit','Rank %d changed during reporting.',requestedRank);
+    end
 
     % Preserve this rank's saved original-data fit for residual diagnostics.
     % Bootstrap trajectories below are separate from this reference curve.
@@ -212,135 +217,47 @@ for rank1=topmodels1
     % <========================================================================================>
 
 
-    rs=Phatss(:,1:npatches);
-    ps=Phatss(:,npatches+1:2*npatches);
-    as=Phatss(:,2*npatches+1:3*npatches);
-    Ks=Phatss(:,3*npatches+1:4*npatches);
-
-
-    % Parameter values
-    param_r=[];
-    param_p=[];
-    param_a=[];
-    param_K=[];
-
-
-    param_alpha=[mean(Phatss(:,end-1)) quantile(Phatss(:,end-1),0.025) quantile(Phatss(:,end-1),0.975)];
-
-    param_d=[mean(Phatss(:,end)) quantile(Phatss(:,end),0.025) quantile(Phatss(:,end),0.975)];
-
-    % Estimate of the ranked fit with the bootstrap interval (param_alpha and
-    % param_d keep the bootstrap mean for the csv files below).
-    cad6=subepidemicParameterLabel('alpha',fittedEstimate(end-1),param_alpha(end,2),param_alpha(end,3))
-
-    cad7=subepidemicParameterLabel('d',fittedEstimate(end),param_d(end,2),param_d(end,3))
-
-    i=1;
+    % The stored vectors retain finite slots required for simulation. Only
+    % parameters present in this model have estimates or intervals.
+    used=subepidemicParameterMask(npatches,flag1(1),method1);
+    activeBlocks=find(used(1:npatches:4*npatches));
+    letters='rpaK';
+    shown=nan(4*npatches,6);
+    if used(end-1)
+        x=Phatss(:,end-1);
+        param_alpha=[mean(x) quantile(x,0.025) quantile(x,0.975)];
+        disp(subepidemicParameterLabel('alpha',fittedEstimate(end-1),param_alpha(2),param_alpha(3)))
+    end
+    if used(end)
+        x=Phatss(:,end);
+        param_d=[mean(x) quantile(x,0.025) quantile(x,0.975)];
+        disp(subepidemicParameterLabel('d',fittedEstimate(end),param_d(2),param_d(3)))
+    end
 
     figure(300+rank1)
-
-    tiledlayout(full(double(npatches)),4,'Padding','compact','TileSpacing','compact');
-
+    tiledlayout(full(double(npatches)),numel(activeBlocks),'Padding','compact','TileSpacing','compact');
     for j=1:npatches
-
-        param_r=[param_r;[mean(rs(:,j)) quantile(rs(:,j),0.025) quantile(rs(:,j),0.975)]];
-
-        param_p=[param_p;[mean(ps(:,j)) quantile(ps(:,j),0.025) quantile(ps(:,j),0.975)]];
-
-        param_a=[param_a;[mean(as(:,j)) quantile(as(:,j),0.025) quantile(as(:,j),0.975)]];
-
-        param_K=[param_K;[mean(Ks(:,j)) quantile(Ks(:,j),0.025) quantile(Ks(:,j),0.975)]];
-
-        % Titles: the estimate of the ranked fit (not the bootstrap mean, which
-        % differs from it for a skewed parameter) and the bootstrap interval,
-        % three significant digits. param_r ... param_K keep the bootstrap mean
-        % in their first column; the csv files below report mean, estimate and
-        % median.
-        cad1=subepidemicParameterLabel(sprintf('r_%d',j),fittedEstimate(j),param_r(j,2),param_r(j,3));
-        cad2=subepidemicParameterLabel(sprintf('p_%d',j),fittedEstimate(npatches+j),param_p(j,2),param_p(j,3))
-        cad3=subepidemicParameterLabel(sprintf('a_%d',j),fittedEstimate(2*npatches+j),param_a(j,2),param_a(j,3))
-        cad4=subepidemicParameterLabel(sprintf('K_%d',j),fittedEstimate(3*npatches+j),param_K(j,2),param_K(j,3))
-
-
-        nexttile(i)
-
-        hist(rs(:,j))
-        hold on
-
-        xlabel('r')
-        title(cad1)
-
-        set(gca,'FontSize', 16);
-        set(gcf,'color','white')
-
-        line2=[param_r(j,2) 10;param_r(j,3) 10];
-
-        line1=plot(line2(:,1),line2(:,2),'r--');
-        set(line1,'LineWidth',2)
-
-        % fitted estimate of r_j: black dashed vertical line
-        subepidemicEstimateLine(fittedEstimate(j));
-
-        legend(strcat(num2ordinal(rank1),' Ranked Model'))
-
-        nexttile(i+1)
-        hist(ps(:,j))
-        hold on
-
-        xlabel('p')
-        title(cad2)
-
-        set(gca,'FontSize', 16);
-        set(gcf,'color','white')
-
-        line2=[param_p(j,2) 10;param_p(j,3) 10];
-
-        line1=plot(line2(:,1),line2(:,2),'r--');
-        set(line1,'LineWidth',2)
-
-        % fitted estimate of p_j: black dashed vertical line
-        subepidemicEstimateLine(fittedEstimate(npatches+j));
-
-
-        nexttile(i+2)
-        hist(as(:,j))
-        hold on
-        xlabel('a')
-        title(cad3)
-
-        set(gca,'FontSize', 16);
-        set(gcf,'color','white')
-
-        line2=[param_a(j,2) 10;param_a(j,3) 10];
-
-        line1=plot(line2(:,1),line2(:,2),'r--');
-        set(line1,'LineWidth',2)
-
-        % fitted estimate of a_j: black dashed vertical line
-        subepidemicEstimateLine(fittedEstimate(2*npatches+j));
-
-
-        nexttile(i+3)
-        hist(Ks(:,j))
-        hold on
-        xlabel('K')
-        title(cad4)
-
-        line2=[param_K(j,2) 10;param_K(j,3) 10];
-
-        line1=plot(line2(:,1),line2(:,2),'r--');
-        set(line1,'LineWidth',2)
-
-        % fitted estimate of K_j: black dashed vertical line
-        subepidemicEstimateLine(fittedEstimate(3*npatches+j));
-
-
-        set(gca,'FontSize', 16);
-        set(gcf,'color','white')
-
-        i=i+4;
-
-
+        for block=activeBlocks(:).'
+            col=(block-1)*npatches+j;
+            x=Phatss(:,col);
+            lo=quantile(x,0.025);
+            hi=quantile(x,0.975);
+            shown(col,:)=[mean(x),lo,hi,sci_interval(lo,hi),fittedEstimate(col),median(x)];
+            label=subepidemicParameterLabel(sprintf('%s_%d',letters(block),j),fittedEstimate(col),lo,hi);
+            disp(label)
+            nexttile
+            hist(x)
+            hold on
+            xlabel(letters(block))
+            title(label)
+            set(gca,'FontSize',16);
+            set(gcf,'color','white')
+            plot([lo hi],[10 10],'r--','LineWidth',2);
+            subepidemicEstimateLine(fittedEstimate(col));
+            if block==1
+                legend(strcat(num2ordinal(rank1),' Ranked Model'))
+            end
+        end
     end
 
     % <==============================================================================================>
@@ -349,6 +266,7 @@ for rank1=topmodels1
 
     forecastingperiod=0;
 
+    % Inapplicable blocks retain the same CSV layout, with NaN in every measurement.
     % Columns 1 to 5 are as before: "mean" is the mean of the bootstrap refits.
     % SCI is the log10 width of the interval, computed by sci_interval.m, which
     % returns 6 instead of Inf when the lower limit is 0.
@@ -357,43 +275,39 @@ for rank1=topmodels1
     % the median of the refits. A few refits with a very large value can move
     % the mean far from both.
 
-    T = array2table([(1:npatches)' param_r sci_interval(param_r(:,2),param_r(:,3)) fittedEstimate(1:npatches)' median(Phatss(:,1:npatches),1)']);
+    T = array2table([(1:npatches)' shown(1:npatches,:)]);
     T.Properties.VariableNames(1)={'sub-epidemic'};
     T.Properties.VariableNames(2:7) = {'r mean','r 95% CI LB','r 95% CI UB','r SCI','r estimate','r median'};
-    writetable(T,strcat('./output/param-r-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportFolder,filesep,'param-r-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
-    T = array2table([(1:npatches)' param_p sci_interval(param_p(:,2),param_p(:,3)) fittedEstimate(npatches+1:2*npatches)' median(Phatss(:,npatches+1:2*npatches),1)']);
+    T = array2table([(1:npatches)' shown(npatches+1:2*npatches,:)]);
     T.Properties.VariableNames(1)={'sub-epidemic'};
     T.Properties.VariableNames(2:7) = {'p mean','p 95% CI LB','p 95% CI UB','p SCI','p estimate','p median'};
-    writetable(T,strcat('./output/param-p-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportFolder,filesep,'param-p-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
-    T = array2table([(1:npatches)' param_a sci_interval(param_a(:,2),param_a(:,3)) fittedEstimate(2*npatches+1:3*npatches)' median(Phatss(:,2*npatches+1:3*npatches),1)']);
+    T = array2table([(1:npatches)' shown(2*npatches+1:3*npatches,:)]);
     T.Properties.VariableNames(1)={'sub-epidemic'};
     T.Properties.VariableNames(2:7) = {'a mean','a 95% CI LB','a 95% CI UB','a SCI','a estimate','a median'};
-    writetable(T,strcat('./output/param-a-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportFolder,filesep,'param-a-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
-    T = array2table([(1:npatches)' param_K sci_interval(param_K(:,2),param_K(:,3)) fittedEstimate(3*npatches+1:4*npatches)' median(Phatss(:,3*npatches+1:4*npatches),1)']);
+    T = array2table([(1:npatches)' shown(3*npatches+1:4*npatches,:)]);
     T.Properties.VariableNames(1)={'sub-epidemic'};
     T.Properties.VariableNames(2:7) = {'K mean','K 95% CI LB','K 95% CI UB','K SCI','K estimate','K median'};
-    writetable(T,strcat('./output/param-K-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportFolder,filesep,'param-K-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
     % <==============================================================================================>
     % <=============== Save csv files with N.B error structure parameters ===========================>
     % <==============================================================================================>
 
-    if method1==3 || method1==4  %save parameter alpha. VAR=mean+alpha*mean; VAR=mean+alpha*mean^2;
-
+    if used(end-1)
         T = array2table([param_alpha sci_interval(param_alpha(:,2),param_alpha(:,3)) fittedEstimate(end-1) median(Phatss(:,end-1),1)]);
         T.Properties.VariableNames(1:6) = {'alpha mean','alpha 95% CI LB','alpha 95% CI UB','alpha SCI','alpha estimate','alpha median'};
-        writetable(T,strcat('./output/param-NB-alpha-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
-    elseif method1==5
-        T = array2table([param_alpha sci_interval(param_alpha(:,2),param_alpha(:,3)) fittedEstimate(end-1) median(Phatss(:,end-1),1)]);
-        T.Properties.VariableNames(1:6) = {'alpha mean','alpha 95% CI LB','alpha 95% CI UB','alpha SCI','alpha estimate','alpha median'};
-        writetable(T,strcat('./output/param-NB-alpha-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
-
+        writetable(T,strcat(exportFolder,filesep,'param-NB-alpha-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    end
+    if used(end)
         T = array2table([param_d sci_interval(param_d(:,2),param_d(:,3)) fittedEstimate(end) median(Phatss(:,end),1)]);
         T.Properties.VariableNames(1:6) = {'d mean','d 95% CI LB','d 95% CI UB','d SCI','d estimate','d median'};
-        writetable(T,strcat('./output/param-NB-d-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,strcat(exportFolder,filesep,'param-NB-d-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
     end
 
 
@@ -425,11 +339,11 @@ for rank1=topmodels1
              'current settings; if the bound settings changed since the fit, rerun the fit.'],rank1);
     end
 
-    piiRanked{end+1}=subepidemicIdentifiability(Phatss,piiLB,piiUB,npatches,fittedEstimate,piiSettings.PIIscale); %#ok<AGROW>
+    piiRanked{end+1}=subepidemicIdentifiability(Phatss,piiLB,piiUB,npatches,fittedEstimate,piiSettings.PIIscale,[],[],used); %#ok<AGROW>
 
     subepidemicPrintPII(piiRanked{end},sprintf('Parameter identifiability (PII) of ranked model %d',rank1));
 
-    subepidemicWritePII(strcat('./output/PII-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked{end});
+    subepidemicWritePII(strcat(exportFolder,filesep,'PII-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked{end});
 
 
     % <========================================================================================>
@@ -612,7 +526,7 @@ for rank1=topmodels1
 
     T = array2table(seq_doublingtimes);
     T.Properties.VariableNames(1:5) = {'i_th doubling','db mean','db 95%CI LB','db 95% CI UB','prob. i_th doubling'};
-    writetable(T,strcat('./output/doublingTimes-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,strcat(exportFolder,filesep,'doublingTimes-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
 
@@ -637,23 +551,18 @@ for rank1=topmodels1
     set(gcf,'color','white')
 
 
-    figure(400)
-    tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
-
-    hist(Phatss(:,3*npatches+1:4*npatches))
-    xlabel('Sub-epidemic size')
-    ylabel('Frequency')
-
-    set(gca,'FontSize', 16);
-    set(gcf,'color','white')
-
-
-    mean(Phatss(:,3*npatches+1:4*npatches))
-
-    sum(Phatss(:,3*npatches+1:4*npatches),2);
-
-    mean(sum(Phatss(:,3*npatches+1:4*npatches),2))
-
+    if used(3*npatches+1)
+        figure(400)
+        tiledlayout(1,1,'Padding','compact','TileSpacing','compact');
+        sizes=Phatss(:,3*npatches+1:4*npatches);
+        hist(sizes)
+        xlabel('Sub-epidemic size')
+        ylabel('Frequency')
+        set(gca,'FontSize',16);
+        set(gcf,'color','white')
+        mean(sizes,1)
+        mean(sum(sizes,2))
+    end
 
     % <========================================================================================>
     % <================================ Get performance metrics ===================================>
@@ -732,7 +641,7 @@ performance=full(double([topmodels1' MAES MSES PIS WISS AICc_rank1(:,2) relative
 
 T = array2table(performance);
 T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS','AICc','RelativeLikelihood'};
-writetable(T,strcat('./output/performance-calibration-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'performance-calibration-fit-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
 % <=============================================================================================>
@@ -741,7 +650,7 @@ writetable(T,strcat('./output/performance-calibration-topRanked-onsetfixed-',num
 % The rows of the PII-ranked(k) files together, with the rank and the number
 % of sub-epidemics of each model in the first two columns.
 
-subepidemicWritePII(strcat('./output/PII-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked,topmodels1);
+subepidemicWritePII(strcat(exportFolder,filesep,'PII-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'),piiRanked,topmodels1);
 
 
 %%
@@ -777,7 +686,12 @@ if 0
             % <================================ Load model results ====================================>
             % <========================================================================================>
 
-            load (strcat('./output/modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-rank-',num2str(rank1),'.mat'))
+            requestedRank=rank1;
+            fitRunId=[]; rank1=[];
+            load([fitFiles.prefix num2str(requestedRank) '.mat'])
+            if ~isequal(fitRunId,acceptedFit.fitRunId) || ~isequal(rank1,requestedRank)
+                error('SubEpiPredict:IncompleteFit','Rank %d changed during reporting.',requestedRank);
+            end
 
             M1=M;
 
@@ -952,7 +866,7 @@ if 0
 
             T = array2table(performanceEns);
             T.Properties.VariableNames(1:5) = {'Ensemble(i) model','MAE','MSE','Coverage 95%PI','WIS'};
-            writetable(T,strcat('./output/performance-calibration-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+            writetable(T,strcat(exportFolder,filesep,'performance-calibration-fit-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         end
@@ -962,4 +876,6 @@ if 0
 end
 
 % Revision i: list the toolbox's warnings of this run once more (subepidemicWarningLog.m).
+subepidemicRunExport('finish',exportFolder,'diagnostics',acceptedFit.fitRunId, ...
+    struct('area',outbreakx,'origin',caddate1,'calibrationperiod1',calibrationperiod1,'calibrationDistribution','bootstrap samples'));
 subepidemicWarningLog('summary','plotFit_subepidemicFramework');

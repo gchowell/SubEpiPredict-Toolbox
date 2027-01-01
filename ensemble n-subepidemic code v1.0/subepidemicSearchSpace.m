@@ -15,7 +15,8 @@ function [LB,UB,isLog,z0] = subepidemicSearchSpace(npatches,data,flag1,method1,s
 %           its patch's initial state by at least 1e-6*max(1,IC). K's
 %           default upper bound is min(1e3*max(1,sum(abs(data))),1e9).
 %           legacyBounds restores the previous nominal r and K limits.
-%           Explicit bounds override defaults. All K limits are intersected
+%           Explicit bounds override defaults only for parameters present in
+%           the model. Other overrides are ignored. K limits are intersected
 %           with the feasible domain, including those in legacy mode.
 %           Equal limits fix a parameter. Reversed limits are an error.
 %           Gompertz kernel (flag1 = 5): a is fixed at 1. getbounds.m let
@@ -53,12 +54,7 @@ if ~(isnumeric(data) && isreal(data) && isvector(data) && numel(data)>=2 && all(
         'data must be a finite real vector with at least two observations.');
 end
 data = double(data(:));
-if ~(isnumeric(flag1) && isscalar(flag1) && any(flag1==0:5))
-    error('SubEpiPredict:InvalidModelFlag','flag1 must be an integer from 0 to 5.');
-end
-if ~(isnumeric(method1) && isscalar(method1) && any(method1==0:6))
-    error('SubEpiPredict:InvalidMethod','method1 must be an integer from 0 to 6.');
-end
+[used,placeholder] = subepidemicParameterMask(npatches,flag1,method1);
 
 % ---- growth parameters -----------------------------------------------------
 legacy = isfield(settings,'legacyBounds') && settings.legacyBounds;
@@ -97,65 +93,47 @@ if isfield(settings,'rBoundsByKernel') && settings.rBoundsByKernel && any(flag1=
         rub = settings.rRateBounds(2);
     end
 end
-% GGM has no K. Keep its unused placeholder fixed unless overridden.
+% Only applicable blocks receive overrides. Absent coordinates are fixed
+% before generating any random starts, including bootstrap refit starts.
 IC = initializeSubepidemicState(data(1),npatches,onset_fixed).';
-if flag1==0
+feasibleK = IC + 1e-6*max(1,IC);
+if legacy
     Kmin = 20;
-    Kmax = 20;
+    Kmax = 1e10;
 else
-    feasibleK = IC + 1e-6*max(1,IC);
-    if legacy
-        Kmin = 20;
-        Kmax = 1e10;
-    else
-        Kmin = feasibleK;
-        Kmax = min(1e3*max(1,sum(abs(data))),1e9);
+    Kmin = feasibleK;
+    Kmax = min(1e3*max(1,sum(abs(data))),1e9);
+end
+LB = placeholder;
+UB = placeholder;
+letters = 'rpaK';
+lower = {rlb,0,0,Kmin};
+upper = {rub,1,10,Kmax};
+for block=1:4
+    j = (block-1)*npatches+(1:npatches);
+    if used(j(1))
+        LB(j) = localBound(settings,[letters(block) 'LB'],lower{block},npatches);
+        UB(j) = localBound(settings,[letters(block) 'UB'],upper{block},npatches);
     end
 end
-switch flag1
-    case 0 % GGM
-        pb = [0 1]; ab = [1 1];
-    case 1 % GLM
-        pb = [0 1]; ab = [1 1];
-    case 2 % GRM
-        pb = [0 1]; ab = [0 10];
-    case 3 % Logistic
-        pb = [1 1]; ab = [1 1];
-    case 4 % Richards
-        pb = [1 1]; ab = [0 10];
-    case 5 % Gompertz: dC/dt = r*C*log(K/C) has no a (see modifiedLogisticGrowthPatch.m)
-        pb = [1 1]; ab = [1 1];
-end
-rLB = localBound(settings,'rLB',rlb,npatches);
-rUB = localBound(settings,'rUB',rub,npatches);
-pLB = localBound(settings,'pLB',pb(1),npatches);
-pUB = localBound(settings,'pUB',pb(2),npatches);
-aLB = localBound(settings,'aLB',ab(1),npatches);
-aUB = localBound(settings,'aUB',ab(2),npatches);
-KLB = localBound(settings,'KLB',Kmin,npatches);
-KUB = localBound(settings,'KUB',Kmax,npatches);
-if flag1~=0
-    KLB = max(KLB,feasibleK);
-    badK = find(KUB<feasibleK,1);
+if used(3*npatches+1)
+    K = 3*npatches+(1:npatches);
+    LB(K) = max(LB(K),feasibleK);
+    badK = find(UB(K)<feasibleK,1);
     if ~isempty(badK)
         error('SubEpiPredict:KBounds', ...
             'KUB for patch %d must be at least %.16g (initial state plus gap).', ...
             badK,feasibleK(badK));
     end
 end
-
-% ---- legacy bounds of the error-structure parameters (alpha, d) -------------
-switch method1
-    case {0,1,2,6}
-        LBe = [0 0];      UBe = [0 0];
-    case {3,4}
-        LBe = [10^-8 0];  UBe = [10^5 0];
-    case 5
-        LBe = [10^-8 0.2]; UBe = [10^5 10^2];
+if used(end-1)
+    LB(end-1) = 1e-8;
+    UB(end-1) = 1e5;
 end
-
-LB = [rLB pLB aLB KLB LBe];
-UB = [rUB pUB aUB KUB UBe];
+if used(end)
+    LB(end) = 0.2;
+    UB(end) = 1e2;
+end
 if any(LB>UB)
     error('SubEpiPredict:ReversedBounds', ...
         'A lower bound exceeds its upper bound. Check the bound settings (rLB ... KUB).');

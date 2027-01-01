@@ -2,7 +2,8 @@ function varargout = subepidemicFitRecord(action,varargin)
 %SUBEPIDEMICFITRECORD Join the screen and ranked models of one area and date.
 %   'begin' invalidates the previous completion record before the fit can
 %   skip or write anything. 'commit' checks every new file and publishes
-%   the record last. 'check' rejects legacy, partial and mixed runs. No
+%   the record last. 'check' returns a reason to the rolling refit logic.
+%   'read' checks the calibration snapshot and fails before reporting. No
 %   fitting or forecasting random numbers are consumed to generate IDs.
 switch action
     case 'files'
@@ -30,8 +31,15 @@ switch action
         save(tmp,'-mat','-struct','record');
         [ok,msg]=movefile(tmp,files.complete,'f');
         if ~ok, error('SubEpiPredict:IncompleteFit','Cannot publish completion record: %s',msg); end
-    case 'check'
+    case {'check','read'}
         files=varargin{1};
+        if ischar(files)
+            % A driver-generated ABC path supplied to plotThresholdSensitivity.
+            [folder,name]=fileparts(files);
+            stem=name(5:end);
+            files=struct('screen',files,'complete',fullfile(folder,['complete-' stem '.mat']), ...
+                'prefix',fullfile(folder,['modifiedLogisticPatch-' stem '-rank-']));
+        end
         record=[];
         reason='';
         try
@@ -39,11 +47,23 @@ switch action
                 error('SubEpiPredict:IncompleteFit','Missing completion record (legacy or interrupted fit).');
             end
             record=load(files.complete,'-mat');
-            if ~isequaln(record.calibrationFingerprint,varargin{2})
+            if strcmp(action,'read')
+                history=readHistory(files,record.calibrationFingerprint,varargin{2:end});
+            else
+                history=varargin{2};
+            end
+            if ~isequaln(record.calibrationFingerprint,history)
                 error('SubEpiPredict:IncompleteFit','Calibration observations or calendar changed.');
+            end
+            current=subepidemicFitSignature();
+            if ~isequal(record.fitSignature.fitRevision,current.fitRevision) || ~isstruct(record.fitSignature.settings)
+                error('SubEpiPredict:IncompleteFit','Outdated or missing fit signature.');
             end
             validateFiles(files,record);
         catch problem
+            if strcmp(action,'read')
+                error('SubEpiPredict:IncompleteFit','%s Run Run_Fit_subepidemicFramework again.',problem.message);
+            end
             reason=problem.message;
             record=[];
         end
@@ -72,9 +92,25 @@ key=struct('tag',char(tag),'area',area,'firstDate',firstDate(:)', ...
     'DT',DT,'cumulative',logical(cumulative),'nRows',n,'counts',raw(first:end,1));
 end
 
+function key=readHistory(files,saved,area,firstDate,DT,cumulative)
+% Use the same origin file as the fit, never the later scoring snapshot.
+% When called through the plotting drivers, test today's calendar as well.
+if nargin==2
+    area=saved.area; firstDate=saved.firstDate; DT=saved.DT; cumulative=saved.cumulative;
+end
+first=load([files.prefix '1.mat'],'-mat','datafilename1','datafilename2','calibrationperiod1');
+origin=fullfile('./input',first.datafilename1);
+if ~isfile(origin)
+    error('SubEpiPredict:IncompleteFit','Missing calibration snapshot %s. Restore the original input file.',origin);
+end
+raw=load(origin);
+key=fingerprint(raw(:,area),area,firstDate,DT,cumulative,first.calibrationperiod1,first.datafilename2(1:end-4));
+end
+
 function validateFiles(files,record)
 n=record.topmodelsx;
-if ~isequal(files.screen,record.screenName) || ~ischar(record.fitRunId) || isempty(record.fitRunId) || ...
+[~,screenStem]=fileparts(files.screen);
+if ~isequal(['./output/' screenStem '.mat'],record.screenName) || ~ischar(record.fitRunId) || isempty(record.fitRunId) || ...
         ~(isscalar(n) && isfinite(n) && n>=1 && n==fix(n) && n<=record.topmodelsRequested)
     error('SubEpiPredict:IncompleteFit','Invalid fit filename, ID or rank count.');
 end

@@ -13,7 +13,8 @@ import numpy as np
 
 from .weight_rules import ensemble_weight_rule, write_ensemble_weights
 
-from ._fit_records import verified_fit
+from ._exports import RunExport
+from ._fit_records import verified_fit, verified_screen
 from .doubling import getDoublingTimeCurve
 from .errors import SubEpiPredictError, subepidemicWarning, subepidemicWarningLog
 from .figures import (
@@ -57,32 +58,29 @@ FORECAST_VALUE_NAMES = ["data", "median", "LB", "UB"] + MEDIAN_COLUMNS
 # <============================================================================>
 
 
-def subepidemicAvailableTopModels(topmodels, names):
-    """Limit the ranked models to those the saved fit holds.
+def subepidemicAvailableTopModels(topmodels, names, *, input_dir="./input"):
+    """Return the requested ranks retained by a complete, current fit.
 
-    Port of ``subepidemicAvailableTopModels.m``. ``topmodels`` holds the ranks
-    a function is about to process (1 to ``topmodelsx``); ``names`` is the
-    :class:`~subepipredict.io.OutputNames` of the area and date. Returns the
-    leading part for which a ranked file of the fit exists, with warning
-    ``SubEpiPredict:TopModelsCapped`` when it is shorter. If no ranked file
-    exists at all, the list is returned unchanged and the caller stops at its
-    own load.
+    Check all committed members even if only a subset will be displayed.
+    A stray higher rank from an earlier run is never eligible.
     """
-    topmodels = [int(k) for k in topmodels]
-    nAvailable = 0
-    for k in topmodels:
-        if os.path.isfile(names.ranked_mat(k)):
-            nAvailable += 1
-        else:
-            break
-    if 0 < nAvailable < len(topmodels):
+    return _retained_ranks(topmodels, verified_fit(names, None, input_dir))
+
+
+def _retained_ranks(topmodels, committed):
+    topmodels = list(topmodels)
+    if not topmodels or any(k < 1 or k != int(k) for k in topmodels):
+        raise SubEpiPredictError("SubEpiPredict:InvalidSettings", "Ranks must be positive integers.")
+    retained = [int(k) for k in topmodels if k <= committed.count]
+    if not retained:
+        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "The fit has none of the requested ranks.")
+    if len(retained) < len(topmodels):
         subepidemicWarning(
             "SubEpiPredict:TopModelsCapped",
-            "The options ask for %d top-ranked models, but the saved fit has %d. Ranks 1 to %d are used.",
-            len(topmodels), nAvailable, nAvailable,
-        )  # fmt: skip
-        topmodels = topmodels[:nAvailable]
-    return topmodels
+            "The highest requested rank is %d, but the completed fit has %d.",
+            max(topmodels), committed.count,
+        )
+    return retained
 
 
 def subepidemicSkippedRefits(label, rank1, nSkipped, nRefits, firstMessage, settings=None):
@@ -122,18 +120,19 @@ def subepidemicSkippedRefits(label, rank1, nSkipped, nRefits, firstMessage, sett
     )  # fmt: skip
 
 
-def load_ranked(names, rank):
+def load_ranked(names, rank, *, committed=None, input_dir="./input"):
     """The saved fit of one ranked model as a Struct of plain values.
 
     Reads ``modifiedLogisticPatch-ensem-...-rank-<k>.mat`` and unwraps the
     variables the fit-plot, forecast and Rt functions use.
     """
-    path = names.ranked_mat(rank)
-    if not os.path.isfile(path):
-        raise FileNotFoundError(
-            "The saved fit %s was not found. Run Run_Fit_subepidemicFramework with the same options first." % path
-        )
-    raw = load_mat(path)
+    if committed is None:
+        committed = verified_fit(names, None, input_dir)
+    if not 1 <= rank <= committed.count or rank != int(rank):
+        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Rank outside the completed fit.")
+    raw = load_mat(names.ranked_mat(rank))
+    if raw.get("fitRunId") != committed.runId or "rank1" not in raw or scalar(raw.rank1) != rank:
+        raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Rank changed during reporting.")
     npatches = int(scalar(raw.npatches))
     nz = 4 * npatches + 2
     S = raw.copy()
@@ -215,7 +214,8 @@ def _doubling_summary(curves1, DT, M, weights=None):
 
 def _forecast_observations(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
                            datevecfirst1, datevecend1, dates, nfit, area, input_dir):
-    if snapshot_rows(datevecfirst1, datenum(datevecend1), DT) <= snapshot_rows(datevecfirst1, dates[nfit - 1], DT):
+    publication = datevecend1 if DT == 365 else datenum(datevecend1)
+    if snapshot_rows(datevecfirst1, publication, DT) <= snapshot_rows(datevecfirst1, dates[nfit - 1], DT):
         return np.empty(0)
     # getData takes the preceding year for annual data and the first target for daily/weekly data.
     lookup_date = datevec(dates[nfit - 1 if DT == 365 else nfit])
@@ -287,7 +287,7 @@ def getensemblesubepidemicmodels(
     caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1, forecastingperiod,
     getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
     input_dir="./input", output_dir="./output", return_point_median=False, verified_observations=None,
-    _expected_run_id=None,
+    _expected_run_id=None, _export_dir=None,
 ):  # fmt: skip
     """Ensemble forecast of the top-ranked models ``topmodels1`` and its scores.
 
@@ -310,7 +310,10 @@ def getensemblesubepidemicmodels(
     PIFS, MISFS, WISFS, forecast1, quantilesc, quantilesf)``; ``forecast1``
     has the columns median, upper and lower 95% limit.
     """
-    topmodels1 = [int(k) for k in np.asarray(topmodels1).ravel()]
+    ranks = np.asarray(topmodels1).ravel()
+    if not len(ranks) or np.any(ranks < 1) or np.any(ranks != np.floor(ranks)):
+        raise SubEpiPredictError("SubEpiPredict:InvalidSettings", "Ranks must be positive integers.")
+    topmodels1 = [int(k) for k in ranks]
     last = topmodels1[-1]
 
     abcName = (
@@ -321,6 +324,11 @@ def getensemblesubepidemicmodels(
     abc = load_mat(os.path.join(output_dir, abcName))
     if not abc.get("fitRunId") or (_expected_run_id is not None and abc.fitRunId != _expected_run_id):
         raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Missing or mismatched ranking ID. Refit first.")
+    if _expected_run_id is None:
+        # The public helper may also be called outside the verified forecast driver.
+        committed = verified_screen(os.path.join(output_dir, abcName), input_dir, abc.fitRunId)
+        if max(topmodels1) > committed.count:
+            raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Ensemble rank outside the completed fit.")
     RMSES = np.asarray(abc.RMSES, dtype=float).reshape(-1, 3)
     data1 = np.asarray(abc.data1, dtype=float).reshape(-1, 2)
     timevect = data1[:, 0]
@@ -341,6 +349,8 @@ def getensemblesubepidemicmodels(
     ens1, ens2, w1, w2 = [], [], [], []
     timevect2 = None
     timelags = 0
+    draws_dir = output_dir if _export_dir is None else _export_dir
+    export_id = None if _export_dir is None else os.path.basename(_export_dir)
     for position, rank1 in enumerate(topmodels1):
         forecastName = (
             "Forecast-modifiedLogisticPatch-ensem-npatchesfixed-%s-onsetfixed-%s-smoothing-%s-%s-flag1-%s-method-%s"
@@ -349,7 +359,11 @@ def getensemblesubepidemicmodels(
                num2str(method1), num2str(dist1), num2str(calibrationperiod1), num2str(forecastingperiod),
                num2str(rank1))
         )  # fmt: skip
-        F = load_mat(os.path.join(output_dir, forecastName))
+        F = load_mat(os.path.join(draws_dir, forecastName))
+        if export_id is None:
+            export_id = F.get("forecastExportId")
+        if not export_id or F.get("forecastExportId") != export_id:
+            raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Forecast draws came from different exports.")
         if F.get("fitRunId") != abc.fitRunId or scalar(F.rank1) != rank1:
             raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Ensemble files came from different fits.")
         curvesforecasts1 = np.asarray(F.curvesforecasts1, dtype=float)
@@ -402,7 +416,12 @@ def getensemblesubepidemicmodels(
 
     quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod, ensWeights2)
 
-    names = _EnsembleNames(output_dir, onset_fixed, flag1, method1, dist1, cadtemporal, caddisease, datatype,
+    if _export_dir is None:
+        standalone = RunExport(output_dir, "ensemble", abc.fitRunId)
+        _export_dir = standalone.folder
+    else:
+        standalone = None
+    names = _EnsembleNames(_export_dir, onset_fixed, flag1, method1, dist1, cadtemporal, caddisease, datatype,
                            cadregion, outbreakx, caddate1)  # fmt: skip
 
     # Exporting the quantile forecasts
@@ -484,6 +503,10 @@ def getensemblesubepidemicmodels(
     _write_forecast_table(forecastFile, DT, dates, observed, ensMedian, LB1, UB1, model_median, predictive_mean)
     result = (RMSECS, MSECS, MAECS, PICS, MISCS, WISC, RMSEFS, MSEFS, MAEFS, PIFS, MISFS, WISFS, forecast1,
             quantilesc, quantilesf)  # fmt: skip
+    if standalone is not None:
+        standalone.publish(area=outbreakx, origin=caddate1, horizon=forecastingperiod,
+                           calibrationperiod1=calibrationperiod1, weight_type1=weight_type1,
+                           ranks=topmodels1, scored=bool(getperformance and forecastingperiod))
     if return_point_median:
         if not getperformance or forecastingperiod == 0:
             return result + (np.empty(0),)
@@ -532,7 +555,7 @@ def plotForecast_subepidemicFramework(
     verbose=True,
     *,
     include_lead_scores=False,
-    _expected_run_id=None,
+    _expected_run_id=None, _archive_paths=None,
 ):
     """Forecast with the ranked models and their ensembles, and score the forecasts.
 
@@ -622,13 +645,7 @@ def plotForecast_subepidemicFramework(
     # Verify all saved ranks before writing even the first forecast. A
     # previous run may have left extra ranks above this fit's actual count.
     committed = verified_fit(names, opts, input_dir, expected_run=_expected_run_id)
-    if len(topmodels1) > committed.count:
-        subepidemicWarning(
-            "SubEpiPredict:TopModelsCapped",
-            "The options ask for %d top-ranked models, but the completed fit has %d.",
-            len(topmodels1), committed.count,
-        )
-        topmodels1 = topmodels1[:committed.count]
+    topmodels1 = _retained_ranks(topmodels1, committed)
 
     # Random seed (setting rngSeed): the forecast noise repeats from run to run.
     subepidemicSeed("plotForecast_subepidemicFramework", fitSettings, verbose=verbose)
@@ -644,6 +661,8 @@ def plotForecast_subepidemicFramework(
     printscreen1 = bool(plot)
     weight_type1, _ = ensemble_weight_rule(fopts.weight_type1 if weight_type1_pass is None else weight_type1_pass)
 
+    archive = RunExport(output_dir, "forecast", committed.runId)
+    exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
     nTop = max(topmodels1)
     WISC_hash = np.full(nTop, np.nan)  # WISC of the calibration period, for weight codes 2 and 3
 
@@ -668,9 +687,7 @@ def plotForecast_subepidemicFramework(
 
     for cc1, rankx in enumerate(topmodels1, start=1):
 
-        S = load_ranked(names, rankx)
-        if S.get("fitRunId") != committed.runId or scalar(S.rank1) != rankx:
-            raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Rank changed during forecasting.")
+        S = load_ranked(names, rankx, committed=committed)
         if method1 == 0 and dist1 == 2 and "dispersion" not in (S.get("bootstrapDiagnostics") or {}):
             subepidemicWarning(
                 "SubEpiPredict:LegacyDispersion",
@@ -757,7 +774,7 @@ def plotForecast_subepidemicFramework(
         quantilesc, quantilesf, _ = computeQuantiles(data1, curvesforecasts2, forecastingperiod)
 
         # Exporting the quantile forecasts
-        _write_forecast_quantiles(names.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
+        _write_forecast_quantiles(exports.csv("quantile-ranked(%s)" % num2str(rank1), forecastingperiod),
                                   DT, dates, quantilesc, quantilesf)
 
         # compute doubling times
@@ -766,7 +783,7 @@ def plotForecast_subepidemicFramework(
         # <=============================================================================================>
         # <============================== Save file with doubling time estimates =======================>
         # <=============================================================================================>
-        writetable(names.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod),
+        writetable(exports.csv("doublingTimes-ranked(%s)" % num2str(rank1), forecastingperiod),
                    seq_doublingtimes, DOUBLING_NAMES)  # fmt: skip
 
         if printscreen1:
@@ -805,11 +822,11 @@ def plotForecast_subepidemicFramework(
 
         # save forecast realizations of the model
         save_mat(
-            names.forecast_mat(forecastingperiod, rankx),
+            exports.forecast_mat(forecastingperiod, rankx),
             dict(curvesforecasts1=curvesforecasts1, curvesforecasts2=curvesforecasts2, datevecfirst1=datevecfirst1,
                  datevecend1=datevecend1, timevect2=timevect2, timelags=timelags, cadtemporal=cadtemporal,
                  nSimulationsSkipped=nSimulationsSkipped, nForecastCurves=nForecastCurves,
-                 fitRunId=committed.runId, rank1=rankx),
+                 fitRunId=committed.runId, forecastExportId=archive.folder.name, rank1=rankx),
         )  # fmt: skip
 
         # <=========================================================================================>
@@ -825,7 +842,7 @@ def plotForecast_subepidemicFramework(
             observed = np.concatenate([data1[:, 1], np.full(forecastingperiod, np.nan)])
             datalatest2 = data1
 
-        rankedFile = names.csv("ranked(%s)" % num2str(rank1), forecastingperiod)
+        rankedFile = exports.csv("ranked(%s)" % num2str(rank1), forecastingperiod)
         _write_forecast_table(rankedFile, DT, dates, observed, median2, LB1, UB1, model_median, predictive_mean)
 
         # <=============================================================================================>
@@ -876,7 +893,7 @@ def plotForecast_subepidemicFramework(
                 cadregion, caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1,
                 list(range(1, rankx + 1)), forecastingperiod, getperformance, weight_type1, WISC_hash, None,
                 printscreen1, ensemblePanelGrid, input_dir=input_dir, output_dir=output_dir, return_point_median=True,
-                verified_observations=data2, _expected_run_id=committed.runId,
+                verified_observations=data2, _expected_run_id=committed.runId, _export_dir=archive.folder,
             )  # fmt: skip
 
             key = [100 + rankx, outbreakx, dates[nfit - 1]]
@@ -905,7 +922,7 @@ def plotForecast_subepidemicFramework(
     if deletetempfiles:  # delete the Forecast..mat files after use
         for j in topmodels1:
             try:
-                os.remove(names.forecast_mat(forecastingperiod, j))
+                os.remove(exports.forecast_mat(forecastingperiod, j))
             except OSError:
                 pass
 
@@ -942,7 +959,7 @@ def plotForecast_subepidemicFramework(
         # <=========================================================================================>
         performanceTop = np.column_stack([ranks, MAEFSS[index2, 3], MSEFSS[index2, 3], PIFSS[index2, 3],
                                           WISFSS[index2, 3], AICc_rank1[:, 1], relativelik_rank1[:, 1]])  # fmt: skip
-        writetable(names.csv("performance-forecasting-topRanked", forecastingperiod), performanceTop,
+        writetable(exports.csv("performance-forecasting-topRanked", forecastingperiod), performanceTop,
                    ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS", "AICc", "RelativeLikelihood"])  # fmt: skip
 
         sizes = 1 + np.arange(1, index1.size + 1, dtype=float)
@@ -955,7 +972,7 @@ def plotForecast_subepidemicFramework(
         # <=========================================================================================>
         performanceEns = np.column_stack([sizes, MAEFSS[index1, 3], MSEFSS[index1, 3], PIFSS[index1, 3],
                                           WISFSS[index1, 3]])  # fmt: skip
-        writetable(names.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1), performanceEns,
+        writetable(exports.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1), performanceEns,
                    ["Ensemble(i) model", "MAE", "MSE", "Coverage 95%PI", "WIS"])  # fmt: skip
 
         # <=========================================================================================>
@@ -997,7 +1014,7 @@ def plotForecast_subepidemicFramework(
         denominator = WISFS_base[scoresAll[:, 1].astype(int) - 1, 1]
         relativeWIS = scoresAll[:, 5] / np.where(denominator > 0, denominator, np.nan)
         scoresByHorizonOut = np.column_stack([scoresAll, relativeWIS])
-        writetable(names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1),
+        writetable(exports.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1),
                    np.column_stack([scoresByHorizonOut, np.full(len(scoresByHorizonOut), baseline.window), wis_at_lead, scoresAll[:, 5],
                               abs_error, scoresAll[:, 2], abs_error**2, scoresAll[:, 3], coverage, scoresAll[:, 4]]),
                    ["model", "horizon", "MAE", "MSE", "Coverage 95%PI", "WIS", "WIS relative to baseline", "baseline_window", "WIS_at_lead", "WIS_through_lead",
@@ -1034,7 +1051,7 @@ def plotForecast_subepidemicFramework(
     # <=============================================================================================>
     index2 = np.flatnonzero(MAECSS[:, 0] < 100)
     performanceC = np.column_stack([ranks, MAECSS[index2, 3], MSECSS[index2, 3], PICSS[index2, 3], WISCSS[index2, 3]])
-    writetable(names.csv("performance-calibration-topRanked"), performanceC,
+    writetable(exports.csv("performance-calibration-topRanked"), performanceC,
                ["i_th-ranked model", "MAE", "MSE", "Coverage 95%PI", "WIS"])  # fmt: skip
 
     # <=============================================================================================>
@@ -1043,13 +1060,28 @@ def plotForecast_subepidemicFramework(
     index1 = np.flatnonzero(MAECSS[:, 0] > 100)
     performanceEnsC = np.column_stack([MAECSS[index1, 0] - 100, MAECSS[index1, 3], MSECSS[index1, 3],
                                        PICSS[index1, 3], WISCSS[index1, 3]])  # fmt: skip
-    writetable(names.csv("performance-calibration-Ensemble", forecastingperiod, weight_type1), performanceEnsC,
+    writetable(exports.csv("performance-calibration-Ensemble", forecastingperiod, weight_type1), performanceEnsC,
                ["Ensemble(i) model", "MAE", "MSE", "Coverage 95%PI", "WIS"])  # fmt: skip
 
     # List the toolbox's warnings of this run once more.
     if verbose:
         subepidemicWarningLog("summary", "plotForecast_subepidemicFramework")
 
+    retire = [] if scored else [
+        names.csv("performance-forecasting-topRanked", forecastingperiod),
+        names.csv("performance-forecasting-Ensemble", forecastingperiod, weight_type1),
+        names.csv("performance-forecasting-byHorizon", forecastingperiod, weight_type1),
+    ]
+    if deletetempfiles:
+        retire.extend(names.forecast_mat(forecastingperiod, j) for j in topmodels1)
+    path = archive.publish(retire=retire, area=outbreakx, origin=caddate1, horizon=forecastingperiod,
+                           calibrationperiod1=calibrationperiod1, weight_type1=weight_type1,
+                           calibrationDistribution="predictive draws", scored=bool(scored),
+                           ranks=topmodels1, verificationDate=datevecend1, settings=fitSettings)
+    if _archive_paths is not None:
+        _archive_paths.append(path)
+    if verbose:
+        print("Forecast archive:", path)
     return performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut
 
 

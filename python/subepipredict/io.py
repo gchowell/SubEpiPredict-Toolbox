@@ -62,31 +62,64 @@ def load_area_series(filename, outbreak1, cumulative1, input_dir="./input"):
     return data1, ncols
 
 
-def snapshot_rows(first_date, stamp, DT):
-    """Number of observations through a snapshot date on the series calendar."""
+def _anniversary(first_date, year):
+    # Always anchor to the first row, so a leap-day series returns to Feb 29.
+    month, day = map(int, first_date[1:3])
+    return datenum(year, month, min(day, monthrange(year, month)[1]))
+
+
+def snapshot_rows(first_date, stamp, DT, *, origin_error=None):
+    """Count observations available by publication. An origin must be on the annual grid."""
     if DT == 365:
-        return datevec(stamp)[0] - int(first_date[0]) + 1
+        try:
+            if list(first_date[:3]) != datevec(datenum(first_date)):
+                raise ValueError
+            if isinstance(stamp, str):
+                number = datenum(stamp)
+                if datestr(number) != stamp:
+                    raise ValueError
+            elif np.isscalar(stamp):
+                number = int(stamp)
+                if stamp != number:
+                    raise ValueError
+            else:
+                number = datenum(stamp)
+                if list(stamp[:3]) != datevec(number):
+                    raise ValueError
+            year = datevec(number)[0]
+        except (TypeError, ValueError, IndexError, OverflowError):
+            raise SubEpiPredictError(origin_error or "SubEpiPredict:SnapshotDateMismatch",
+                                     "Annual dates must be valid calendar dates.") from None
+        anniversary = _anniversary(first_date, year)
+        if origin_error and number != anniversary:
+            raise SubEpiPredictError(
+                origin_error,
+                "Forecast date %s is outside the annual observation grid. Use %s for this year."
+                % (datestr(number), datestr(anniversary)),
+            )
+        return year - int(first_date[0]) + 1 - int(number < anniversary)
     return (stamp - datenum(first_date)) // DT + 1
 
 
-def check_snapshot(first_date, stamp, DT, rows):
-    expected = snapshot_rows(first_date, stamp, DT)
-    if rows != expected:
+def check_snapshot(first_date, stamp, DT, rows, *, allow_lag=False):
+    error = None if allow_lag else "SubEpiPredict:SnapshotDateMismatch"
+    expected = snapshot_rows(first_date, stamp, DT, origin_error=error)
+    if rows > expected or (not allow_lag and rows != expected):
+        number = stamp if not isinstance(stamp, str) and np.isscalar(stamp) else datenum(stamp)
         raise SubEpiPredictError(
             "SubEpiPredict:SnapshotDateMismatch",
             "Snapshot %s contains %d rows, but its date and the series start %s imply %d. "
             "Check the first date and use a snapshot containing observations through the declared origin."
-            % (datestr(stamp), rows, datestr(datenum(first_date)), expected),
+            % (datestr(number), rows, datestr(datenum(first_date)), expected),
         )
 
 
 def forecast_dates(first_date, timelags, DT, nfit, horizon, snapshot):
     """Calendar dates of the retained fit and forecast, including trimmed leading rows in the offset."""
-    check_snapshot(first_date, datenum(snapshot), DT, timelags + nfit)
+    check_snapshot(first_date, snapshot if DT == 365 else datenum(snapshot), DT, timelags + nfit)
     indices = timelags + np.arange(nfit + horizon)
     if DT == 365:
-        year, month, day = map(int, first_date[:3])
-        return np.array([datenum(year + i, month, min(day, monthrange(year + i, month)[1])) for i in indices])
+        return np.array([_anniversary(first_date, int(first_date[0]) + i) for i in indices])
     return datenum(first_date) + DT * indices
 
 
@@ -97,7 +130,7 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
     Port of ``getData.m``. The file is the one dated ``datevecend1``. For
     daily and weekly data the result holds the ``forecastingperiod`` values
     that start at the date ``date1`` (``[yyyy, mm, dd]``, the first forecast
-    date); for yearly data, the values after the year ``date1[0]``. With
+    date); for yearly data, the values after the annual origin ``date1``. With
     ``forecastingperiod = 0`` the result is NaN. If ``allow_no_followup`` is true
     and no target is available, return an empty array. A partially available horizon raises.
     """
@@ -107,13 +140,12 @@ def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datev
         cumulative1, cadtemporal, caddisease, datatype, cadregion, datestr(datenum(datevecend1))
     )
     data1, _ = load_area_series(filename1, outbreak1, cumulative1, input_dir)
-    stamp = datenum(datevecend1)
+    stamp = datevecend1 if DT == 365 else datenum(datevecend1)
     # Publication can lag the last observation (e.g. weekly surveillance archives).
-    if data1.size > snapshot_rows(datevecfirst1, stamp, DT):
-        check_snapshot(datevecfirst1, stamp, DT, data1.size)
+    check_snapshot(datevecfirst1, stamp, DT, data1.size, allow_lag=True)
     forecastingperiod = int(forecastingperiod)
     if DT == 365:
-        first = int(date1[0]) - int(datevecfirst1[0]) + 1
+        first = snapshot_rows(datevecfirst1, date1, DT, origin_error="SubEpiPredict:TargetDate")
         if first < 1:
             raise SubEpiPredictError("SubEpiPredict:TargetDate", "The origin precedes the first observation.")
     else:

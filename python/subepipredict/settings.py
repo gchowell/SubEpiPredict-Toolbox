@@ -33,7 +33,8 @@ from .utils import rng as _seed_rng
 # m10: free-coordinate starts and indexed streams for fitting and forecasts
 # m11: empirical dispersion estimated from each ranked fit
 # m12: targeted multistart, threshold refinement and independent verification
-FIT_REVISION = "m12"
+# m13: constraint-aware ordering and inactive parameter masks
+FIT_REVISION = "m13"
 
 _DEFAULTS = dict(
     logScaleR=True, logScaleK=True, logScaleAlpha=True,

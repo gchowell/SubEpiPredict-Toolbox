@@ -2,7 +2,7 @@
 % < Author: Gerardo Chowell  ==================================================>
 % <============================================================================>
 
-function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, scoresAtLeadOut]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass,expectedRunId)
+function [performanceTop, performanceEns, performanceBaseline, scoresByHorizonOut, scoresAtLeadOut, exportFolder]=plotForecast_subepidemicFramework(outbreakx_pass,caddate1_pass,forecastingperiod_pass,weight_type1_pass,expectedRunId)
 
 % Revision 2026-11-16: both outputs always have a value. Before, performanceEns
 % was never assigned (the ensemble table is built as performanceEnsF), so a
@@ -149,25 +149,11 @@ subepidemicWarningLog('start');
 % Validate the fit against its original calibration snapshot, independently
 % of later observations, the forecast seed and the requested rank subset.
 fitTag=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-',caddate1);
-fitFiles=subepidemicFitRecord('files',fitTag,npatches_fixed,onset_fixed,smoothfactor1, ...
-    flag1_INP,method1,dist1,calibrationperiod1);
-inputName=strcat(cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-',caddate1,'.txt');
-if cumulative1==1, inputName=['cumulative-' inputName]; end
-originInput=load(fullfile('./input',inputName));
-fitHistory=subepidemicFitRecord('fingerprint',originInput(:,outbreakx),outbreakx, ...
-    datevecfirst1,DT,cumulative1,calibrationperiod1,fitTag);
-clear originInput
-[acceptedFit,fitIssue]=subepidemicFitRecord('check',fitFiles,fitHistory);
-if isempty(acceptedFit)
-    error('SubEpiPredict:IncompleteFit','%s Run Run_Fit_subepidemicFramework again before forecasting.',fitIssue);
-end
+[topmodels1,acceptedFit,fitFiles]=subepidemicAvailableTopModels(topmodels1,npatches_fixed, ...
+    onset_fixed,smoothfactor1,fitTag,flag1_INP,method1,dist1,calibrationperiod1, ...
+    outbreakx,datevecfirst1,DT,cumulative1);
 if nargin>=5 && ~isequal(expectedRunId,acceptedFit.fitRunId)
     error('SubEpiPredict:IncompleteFit','The fit changed between fitting and forecasting.');
-end
-if numel(topmodels1)>acceptedFit.topmodelsx
-    subepidemicWarning('SubEpiPredict:TopModelsCapped', ...
-        'The completed fit contains %d of %d requested ranks.',acceptedFit.topmodelsx,numel(topmodels1));
-    topmodels1=topmodels1(1:acceptedFit.topmodelsx);
 end
 
 % Random seed, if the setting rngSeed is given (subepidemicSeed.m).
@@ -215,6 +201,9 @@ end
 
 
 weight_type1=ensembleWeightRule(weight_type1);
+exportFolder=subepidemicRunExport('start','forecast',acceptedFit.fitRunId);
+[~,forecastExportId]=fileparts(exportFolder);
+drawFiles=cell(1,max(topmodels1));
 WISC_hash=NaN(length(topmodels1),1); % Calibration WIS for each rank.
 
 
@@ -457,7 +446,7 @@ for run_id=-1
         end
 
         % Exporting the quantile forecasts
-        writetable(combinedQuantilesTable,strcat('./output/quantile-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(combinedQuantilesTable,strcat(exportFolder,filesep,'quantile-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
         % compute doubling times
@@ -520,7 +509,7 @@ for run_id=-1
 
         T = array2table(seq_doublingtimes);
         T.Properties.VariableNames(1:5) = {'i_th doubling','db mean','db 95%CI LB','db 95% CI UB','prob. i_th doubling'};
-        writetable(T,strcat('./output/doublingTimes-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,strcat(exportFolder,filesep,'doublingTimes-ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 
 
@@ -685,7 +674,8 @@ for run_id=-1
         % <================================ Save short-term forecast results ==================================>
         % <=========================================================================================>
 
-        save(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat'),'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','nSimulationsSkipped','nForecastCurves','fitRunId','rank1')
+        drawFiles{rankx}=strcat(exportFolder,filesep,'Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(rankx),'.mat');
+        save(drawFiles{rankx},'curvesforecasts1','curvesforecasts2','datevecfirst1','datevecend1','timevect2','timelags','cadtemporal','nSimulationsSkipped','nForecastCurves','fitRunId','forecastExportId','rank1')
 
         % <=============================================================================================>
         % <=================== Plot data for the forecast period (if getperformance=1) ===================================>
@@ -713,7 +703,7 @@ for run_id=-1
 
         T = subepidemicForecastTable(dateColumns,DT,observed,rankLimits(:,2), ...
             LB1,UB1,median(curvesforecasts1,2),predictiveMean);
-        writetable(T,strcat('./output/ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,strcat(exportFolder,filesep,'ranked(', num2str(rank1),')-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
         datalatest2=[data1;[timevect2' data2]];
 
@@ -766,7 +756,7 @@ for run_id=-1
 
         if rankx>1
 
-            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid,forecastConfig.observed,acceptedFit.fitRunId);
+            [RMSECS_model1 MSECS_model1 MAECS_model1  PICS_model1 MISCS_model1 WISC RMSEFS_model1 MSEFS_model1 MAEFS_model1 PIFS_model1 MISFS_model1 WISFS forecast1 quantilesc quantilesf ensemblePoint]=getensemblesubepidemicmodels(cumulative1,cadfilename2,datevecfirst1,npatches_fixed,onset_fixed,smoothfactor1,outbreakx,cadregion,caddate1,caddisease,datatype,flag1,method1,dist1,calibrationperiod1,1:rankx,forecastingperiod,getperformance,weight_type1,WISC_hash,[],printscreen1,ensemblePanelGrid,forecastConfig.observed,acceptedFit.fitRunId,exportFolder);
 
             quantilescs=[quantilescs;quantilesc];
 
@@ -821,13 +811,19 @@ for run_id=-1
     if deletetempfiles %flag or indicator variable (1/0) to delete Forecast..mat files after use
         for j=topmodels1
 
-            delete(strcat('./output/Forecast-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-forecastingperiod-',num2str(forecastingperiod),'-rank-',num2str(j),'.mat'))
+            delete(drawFiles{j});
         end
     end
 
     %pause
 
 end
+
+% Use identical paths for publication and retirement of stale score copies.
+scoreFiles={ ...
+    strcat(exportFolder,filesep,'performance-forecasting-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'); ...
+    strcat(exportFolder,filesep,'performance-forecasting-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'); ...
+    strcat(exportFolder,filesep,'performance-forecasting-byHorizon-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv')};
 
 if getperformance
 
@@ -890,7 +886,7 @@ if getperformance
 
     T = array2table(performanceTop);
     T.Properties.VariableNames(1:7) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS','AICc','RelativeLikelihood'};
-    writetable(T,strcat('./output/performance-forecasting-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,scoreFiles{1})
 
     % <===========================================================================================>
     % <=================plot forecasting performance metrics of the ensemble models ==============>
@@ -950,7 +946,7 @@ if getperformance
 
     T = array2table(performanceEnsF);
     T.Properties.VariableNames(1:5) = {'Ensemble(i) model','MAE','MSE','Coverage 95%PI','WIS'};
-    writetable(T,strcat('./output/performance-forecasting-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+    writetable(T,scoreFiles{2})
 
     % <=============================================================================================>
     % <======= Revision i: flat baseline, and the forecast scores of every horizon ====================>
@@ -1013,7 +1009,7 @@ if getperformance
         T.Properties.VariableNames(1:7) = {'model','horizon','MAE','MSE','Coverage 95%PI','WIS','WIS relative to baseline'};
         T.baseline_window = repmat(baseline.window,height(T),1);
         T = addLeadScoreColumns(T,[absError absError.^2 coverage wisAtLead],scoresByHorizon(:,3:6));
-        writetable(T,strcat('./output/performance-forecasting-byHorizon-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+        writetable(T,scoreFiles{3})
 
         % fourth output of the function: the table just written
         scoresByHorizonOut=[scoresByHorizon relativeWIS];
@@ -1056,7 +1052,7 @@ performanceC=[topmodels1' MAECSS(index2,4) MSECSS(index2,4) PICSS(index2,4) WISC
 
 T = array2table(performanceC);
 T.Properties.VariableNames(1:5) = {'i_th-ranked model','MAE','MSE','Coverage 95%PI','WIS'};
-writetable(T,strcat('./output/performance-calibration-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'performance-calibration-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 index1=find(MAECSS(:,1)>100);
 
@@ -1065,7 +1061,16 @@ performanceEnsC=[MAECSS(index1,1)-100 MAECSS(index1,4) MSECSS(index1,4) PICSS(in
 
 T = array2table(performanceEnsC);
 T.Properties.VariableNames(1:5) = {'Ensemble(i) model','MAE','MSE','Coverage 95%PI','WIS'};
-writetable(T,strcat('./output/performance-calibration-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'performance-calibration-Ensemble-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-horizon-',num2str(forecastingperiod),'-weight_type-',num2str(weight_type1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % Revision i: list the toolbox's warnings of this run once more (subepidemicWarningLog.m).
+retire={};
+if ~getperformance, retire=scoreFiles; end
+if deletetempfiles, retire=[retire(:); drawFiles(:)]; end
+subepidemicRunExport('finish',exportFolder,'forecast',acceptedFit.fitRunId, ...
+    struct('area',outbreakx,'origin',caddate1,'calibrationperiod1',calibrationperiod1, ...
+    'horizon',forecastingperiod,'weight_type1',weight_type1,'ranks',topmodels1, ...
+    'verificationDate',forecastConfig.latest,'scored',logical(getperformance), ...
+    'rngSeed',forecastRngInfo.seed,'calibrationDistribution','predictive draws'),retire);
+fprintf('Forecast archive: %s\n',exportFolder);
 subepidemicWarningLog('summary','plotForecast_subepidemicFramework');

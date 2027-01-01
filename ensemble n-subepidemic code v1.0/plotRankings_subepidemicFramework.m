@@ -143,7 +143,16 @@ for run_id=-1
 
     %
 
-    load (strcat('./output/ABC-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',cadfilename2,'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'.mat'))
+    % The full candidate screen may include unbootstrapped models. Check
+    % its run and all committed bootstrap members before plotting it.
+    fitFiles=subepidemicFitRecord('files',cadfilename2,npatches_fixed,onset_fixed, ...
+        smoothfactor1,flag1,method1,dist1,calibrationperiod1);
+    acceptedFit=subepidemicFitRecord('read',fitFiles,outbreakx,datevecfirst1_INP,DT,cumulative1_INP);
+    fitRunId=[];
+    load(fitFiles.screen)
+    if ~isequal(fitRunId,acceptedFit.fitRunId)
+        error('SubEpiPredict:IncompleteFit','Ranking changed during reporting.');
+    end
 
     
     % remove repeated rows
@@ -365,7 +374,8 @@ for j=1:cols
 end
 
 
-save(strcat('./output/AICc_bests-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-dateini-',datestr(datenum(caddate1),'mm-dd-yy'),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-topmodels-',num2str(topmodelsx(end)),'.mat'),'AICc_bests','-mat')
+exportFolder=subepidemicRunExport('start','rankings',acceptedFit.fitRunId);
+save(strcat(exportFolder,filesep,'AICc_bests-modifiedLogisticPatch-ensem-npatchesfixed-',num2str(npatches_fixed),'-onsetfixed-',num2str(onset_fixed),'-smoothing-',num2str(smoothfactor1),'-',caddisease,'-',datatype,'-',cadregion,'-state-',num2str(outbreakx),'-dateini-',datestr(datenum(caddate1),'mm-dd-yy'),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-calibrationperiod-',num2str(calibrationperiod1),'-topmodels-',num2str(topmodelsx(end)),'.mat'),'AICc_bests','-mat')
 
 
 % <=====================================================================================================>
@@ -375,7 +385,9 @@ save(strcat('./output/AICc_bests-modifiedLogisticPatch-ensem-npatchesfixed-',num
 performanceTop=[topmodelsx' RMSES(topmodelsx,3) relativelik_i(topmodelsx)];
 
 T = subepidemicRankingTable(performanceTop,rankingComponents(topmodelsx,:));
-writetable(T,strcat('./output/AICc-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
+writetable(T,strcat(exportFolder,filesep,'AICc-topRanked-onsetfixed-',num2str(onset_fixed),'-flag1-',num2str(flag1(1)),'-method-',num2str(method1),'-dist-',num2str(dist1),'-',cadtemporal,'-',caddisease,'-',datatype,'-',cadregion,'-area-',num2str(outbreakx),'-',caddate1,'.csv'))
 
 % Revision i: list the toolbox's warnings of this run once more (subepidemicWarningLog.m).
+subepidemicRunExport('finish',exportFolder,'rankings',acceptedFit.fitRunId, ...
+    struct('area',outbreakx,'origin',caddate1,'calibrationperiod1',calibrationperiod1));
 subepidemicWarningLog('summary','plotRankings_subepidemicFramework');

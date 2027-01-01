@@ -1,8 +1,8 @@
-function pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0, scaleByType, B2, boundHitTol)
+function pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0, scaleByType, B2, boundHitTol, parameterMask)
 %SUBEPIDEMICIDENTIFIABILITY  PII metrics of one ranked sub-epidemic model.
 %
 %   pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0)
-%   pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0, scaleByType, B2, boundHitTol)
+%   pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0, scaleByType, B2, boundHitTol, parameterMask)
 %
 %   The identifiability measures that the QuantDiffForecast toolbox reports
 %   for each parameter (quantdiffPII.m, boundHitFractions.m, quantileMCSE),
@@ -20,9 +20,12 @@ function pii = subepidemicIdentifiability(Phatss, LB, UB, npatches, P0, scaleByT
 %     B2           resamples of the Monte Carlo error (default 500)
 %     boundHitTol  relative tolerance of the bound-hit fractions (default 1e-3)
 %
+%     parameterMask Optional applicable columns from subepidemicParameterMask.
+%                   Omitting the mask retains all growth columns for legacy calls.
+%
 %   Output: a struct with one entry per reported parameter (k-by-1 fields).
-%   r, p, a and K of every sub-epidemic are always listed; alpha and d only
-%   when the estimation method estimates them (LB < UB).
+%   Applicable growth parameters include fixed values. Alpha and d are
+%   reported only when the estimation method estimates them (LB < UB).
 %     name           'r_1', 'p_2', 'K_1', 'alpha', 'd', ...
 %     type           'r', 'p', 'a', 'K', 'alpha' or 'd'
 %     subepidemic    index of the sub-epidemic (NaN for alpha and d)
@@ -104,8 +107,15 @@ med = median(Phatss,1);
 [fracLB,fracUB] = subepidemicBoundHitFractions(Phatss,LB,UB,boundHitTol);
 [mcseLB,mcseUB,mcsePII] = subepidemicQuantileMCSE(Phatss,B2);
 
-% Parameters reported: r, p, a, K of every sub-epidemic; alpha and d when estimated.
-keep = [1:4*n, 4*n+find(UB(4*n+1:end)>LB(4*n+1:end))];
+% Omit placeholders while retaining fixed, applicable growth parameters.
+report = [true(1,4*n), UB(end-1:end)>LB(end-1:end)];
+if nargin>=9 && ~isempty(parameterMask)
+    if numel(parameterMask)~=nz
+        error('SubEpiPredict:ParameterDimensionMismatch','Expected %d mask entries.',nz);
+    end
+    report = report & logical(parameterMask(:).');
+end
+keep = find(report);
 
 letters = 'rpaK';
 names = cell(nz,1); types = cell(nz,1); sub = nan(nz,1);
