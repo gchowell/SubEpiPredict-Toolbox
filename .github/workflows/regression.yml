@@ -20,70 +20,110 @@ jobs:
       run:
         working-directory: python
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install -e '.[test]'
-      - run: python -m pytest -q
+      - name: Install SubEpiPredict and its test dependencies
+        id: install
+        run: python -m pip install -e '.[test]'
+      - name: m11 — Rolling safeguards and seeded starts
+        run: python -m pytest -q tests/test_rolling_safeguards.py tests/test_seeded_starts.py
+      - name: m12 — Adaptive multistart, refinement, settings and version
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >-
+          python -m pytest -q tests/test_adaptive_threshold.py
+          tests/test_settings_options.py tests/test_version.py
+      # Discover the rest of the suite, including any future test modules.
+      - name: Remaining Python regressions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >-
+          python -m pytest -q
+          --ignore=tests/test_rolling_safeguards.py
+          --ignore=tests/test_seeded_starts.py
+          --ignore=tests/test_adaptive_threshold.py
+          --ignore=tests/test_settings_options.py
+          --ignore=tests/test_version.py
 
   octave:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      GNUTERM: pngcairo
+    defaults:
+      run:
+        working-directory: 'ensemble n-subepidemic code v1.0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install GNU Octave
+        id: install
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y octave gnuplot-nox ghostscript fonts-freefont-otf
-      - name: Octave testRollingLeadScores
-        working-directory: 'ensemble n-subepidemic code v1.0'
-        run: octave-cli --quiet --no-init-file --no-history --eval "testRollingLeadScores();"
-      - name: Test adaptive search, sensitivity plots and weights
-        working-directory: ensemble n-subepidemic code v1.0
-        run: |
           octave-cli --version
-          GNUTERM=pngcairo octave-cli --quiet --no-init-file --eval "testAdaptiveThreshold(false,true); testThresholdSensitivity(); testEnsembleWeightRules();"
+      - name: m11 — Random streams and rolling lead scores
+        run: >-
+          octave-cli --quiet --no-init-file --no-history --eval
+          "testSubepidemicReproducibility(); testRollingLeadScores();"
+      - name: m12 — Adaptive search, sensitivity plots and weights
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >-
+          octave-cli --quiet --no-init-file --no-history --eval
+          "testAdaptiveThreshold(false,true); testThresholdSensitivity(); testEnsembleWeightRules();"
 
   matlab:
-    # Public GitHub-hosted runners can run these MathWorks products without a batch token.
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: setup_matlab
-        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
+      - name: Set up MATLAB R2024a and optimization and statistics products
+        id: setup_matlab
+        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3.2.1
         with:
           release: R2024a
           products: >-
             Optimization_Toolbox
             Global_Optimization_Toolbox
             Statistics_and_Machine_Learning_Toolbox
-      # Run independent checks even after an earlier failure and keep the job red on any failure.
-      - name: MATLAB testRollingLeadScores
+      # Each group has its own MATLAB session. A failed group still fails the job.
+      - name: m11 — Rolling fit reuse, interrupted writes and skipped refits
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
+        with:
+          command: >-
+            cd('ensemble n-subepidemic code v1.0');
+            testRollingSafeguards();
+      - name: m11 — Reproducibility, rolling lead scores and bootstrap smoothing
         if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
-        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
         with:
           command: >-
             cd('ensemble n-subepidemic code v1.0');
             addpath(pwd);
+            testSubepidemicReproducibility();
             testRollingLeadScores();
-      - name: Test adaptive screening, sensitivity plots, native MultiStart and existing regressions
+            testBootstrapSmoothing();
+      - name: m12 — Adaptive multistart, threshold refinement and native MultiStart
         if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
-        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
         with:
           command: >-
             cd('ensemble n-subepidemic code v1.0');
             ver;
             testAdaptiveThreshold(false,true);
-            testThresholdSensitivity();
             testAdaptiveThresholdNative();
+            testThresholdSensitivity();
+      - name: Remaining MATLAB regressions
+        if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
+        with:
+          command: >-
+            cd('ensemble n-subepidemic code v1.0');
             testAICcLabels();
             testAnnualForecastTable();
             testBenchmarkPointScores();
