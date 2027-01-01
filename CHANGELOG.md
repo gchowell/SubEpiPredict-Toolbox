@@ -4,7 +4,7 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
-## 2.3.0+m13 — unreleased (fit revision m13)
+## 2.3.0+m13 — 2027-01-01 (fit revision m13)
 
 - Refit after upgrading. The new fit revision preserves labels for components with different constraints and excludes unused model parameters from estimation and uncertainty summaries. Custom bounds for an unused coordinate have no effect.
 - Every completed driver fit has its own archive under `output/runs/<fitRunId>/fit`. Forecasts and diagnostic exports get separate subfolders with manifests. Rolling summaries are archived by invocation. The original flat filenames remain convenient copies of the most recent export of each file.

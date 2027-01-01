@@ -1,6 +1,6 @@
 # SubEpiPredict for Python
 
-**Version 2.3.0+m13** (fit revision `m13`, unreleased). **Refit saved analyses before forecasting.** This version includes the `m11` safeguards for reusing fits and enables adaptive multistart optimization and threshold refinement by default.
+**Version 2.3.0+m13** (fit revision `m13`, released January 1, 2027). **Refit saved analyses before forecasting.** This version includes the `m11` safeguards for reusing fits and enables adaptive multistart optimization and threshold refinement by default.
 
 SubEpiPredict fits overlapping sub-epidemics to an incidence series, ranks the candidate models by AICc, and forecasts from the top-ranked models and their ensembles. A parametric bootstrap captures uncertainty. Python functions follow the MATLAB names and argument order. The [main README](../README.md) covers the shared models, input files and scoring rules.
 
