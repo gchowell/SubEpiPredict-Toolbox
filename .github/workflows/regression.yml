@@ -36,6 +36,11 @@ jobs:
         run: >-
           python -m pytest -q tests/test_adaptive_threshold.py
           tests/test_settings_options.py tests/test_version.py
+      - name: m13 — Archived outputs, fit readers, annual origins and parameter constraints
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >-
+          python -m pytest -q tests/test_run_exports.py tests/test_fit_readers.py
+          tests/test_annual_origins.py tests/test_parameter_constraints.py
       # Discover the rest of the suite, including any future test modules.
       - name: Remaining Python regressions
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -46,6 +51,10 @@ jobs:
           --ignore=tests/test_adaptive_threshold.py
           --ignore=tests/test_settings_options.py
           --ignore=tests/test_version.py
+          --ignore=tests/test_run_exports.py
+          --ignore=tests/test_fit_readers.py
+          --ignore=tests/test_annual_origins.py
+          --ignore=tests/test_parameter_constraints.py
 
   octave:
     runs-on: ubuntu-24.04
@@ -74,6 +83,11 @@ jobs:
         run: >-
           octave-cli --quiet --no-init-file --no-history --eval
           "testAdaptiveThreshold(false,true); testThresholdSensitivity(); testEnsembleWeightRules();"
+      - name: m13 — Calendar, readers, parameter masks and archive publication
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >-
+          octave-cli --quiet --no-init-file --no-history --eval
+          "testAnnualOrigins(); testFitReaders(); testParameterConstraints(); testRunExports(); testSARSForecastDates();"
 
   matlab:
     runs-on: ubuntu-22.04
@@ -118,6 +132,16 @@ jobs:
             testAdaptiveThreshold(false,true);
             testAdaptiveThresholdNative();
             testThresholdSensitivity();
+      - name: m13 — Archived outputs, fit readers, annual origins and parameter constraints
+        if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
+        with:
+          command: >-
+            cd('ensemble n-subepidemic code v1.0');
+            testAnnualOrigins();
+            testFitReaders();
+            testParameterConstraints();
+            testRunExports();
       - name: Remaining MATLAB regressions
         if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
         uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
