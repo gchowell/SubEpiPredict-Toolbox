@@ -40,6 +40,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y octave gnuplot-nox ghostscript fonts-freefont-otf
+      - name: Octave testRollingLeadScores
+        working-directory: 'ensemble n-subepidemic code v1.0'
+        run: octave-cli --quiet --no-init-file --no-history --eval "testRollingLeadScores();"
       - name: Test adaptive search, sensitivity plots and weights
         working-directory: ensemble n-subepidemic code v1.0
         run: |
@@ -54,14 +57,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
+      - id: setup_matlab
+        uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
         with:
           release: R2024a
           products: >-
             Optimization_Toolbox
             Global_Optimization_Toolbox
             Statistics_and_Machine_Learning_Toolbox
+      # Run independent checks even after an earlier failure and keep the job red on any failure.
+      - name: MATLAB testRollingLeadScores
+        if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
+        with:
+          command: >-
+            cd('ensemble n-subepidemic code v1.0');
+            addpath(pwd);
+            testRollingLeadScores();
       - name: Test adaptive screening, sensitivity plots, native MultiStart and existing regressions
+        if: ${{ !cancelled() && steps.setup_matlab.outcome == 'success' }}
         uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: >-
