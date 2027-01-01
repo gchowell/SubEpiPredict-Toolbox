@@ -12,10 +12,22 @@ cd(work);
 mkdir input
 mkdir output
 copyfile(fullfile(codeDir,'examples','options_copd.m'),'options.m');
+% Rolling evaluation needs scoring enabled even when all dates are skipped.
+% The archive also reads the fit settings. Keep both local to this test.
+writeLines('options_forecast.m',{ ...
+    'function [score,remove,horizon,weight]=options_forecast()'
+    'score=1; remove=1; horizon=1; weight=-1;'
+    'end'});
+writeLines('options_fit_settings.m',{ ...
+    'function U=options_fit_settings()'
+    'U=struct();'
+    'end'});
 name = 'yearly-copd-deaths-CHATHAM-12-31-2020.txt';
 copyfile(fullfile(codeDir,'input',name),fullfile('input',name));
-clear options
+clear options options_forecast options_fit_settings
 rehash
+% Disabled scoring shares the RollingInput identifier with invalid origins.
+assert(options_forecast()==1,'The temporary scoring settings were not loaded.');
 
 % A valid earlier date must not cause a snapshot write before invalid dates fail.
 reject(@() subepidemicRollingForecast({'12-31-2018','01-01-2019'},1,1,-1),'RollingInput');
@@ -64,9 +76,16 @@ end
 error('Expected SubEpiPredict:%s.',code);
 end
 
+function writeLines(file,lines)
+fid=fopen(file,'w');
+assert(fid>=0,'Cannot write %s.',file);
+fprintf(fid,'%s\n',lines{:});
+fclose(fid);
+end
+
 function restore(oldDir,oldPath,work)
-clear options
 cd(oldDir);
 path(oldPath);
+clear options options_forecast options_fit_settings
 rmdir(work,'s');
 end

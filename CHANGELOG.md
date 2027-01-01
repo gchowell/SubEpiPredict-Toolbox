@@ -12,6 +12,7 @@ The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISIO
 - Annual origins must match the observation anniversary. February 29 falls on February 28 in common years. The synthetic yearly example now uses a consistent anniversary.
 - Fit plots use `performance-calibration-fit-topRanked-*.csv` for the bootstrap data. The forecast driver retains `performance-calibration-topRanked-*.csv` for predictive scores and inverse-WIS weights. An unscored invocation retires matching stale forecast score copies.
 - Added MATLAB and Python regression checks for these six changes.
+- MATLAB's `runSARSForecast()` fits 56 daily Singapore SARS observations and scores the following 14 days. The example and the annual-origin and reader tests use their own settings, so they work with scoring disabled in the user's forecast options.
 
 ## 2.3.0+m12 — unreleased (fit revision m12)
 

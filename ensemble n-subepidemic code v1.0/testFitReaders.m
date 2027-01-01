@@ -23,7 +23,17 @@ writeLines('options_fit_settings.m',{ ...
     'function U=options_fit_settings()'
     'U=struct(''useParallel'',false,''rLB'',2,''rUB'',2,''pLB'',0,''pUB'',0,''rngSeed'',1);'
     'end'});
-clear options options_fit_settings
+% The forecast and reproduction-number readers also consult these files.
+% Keep the synthetic example independent of the user's forecast settings.
+writeLines('options_forecast.m',{ ...
+    'function [score,remove,horizon,weight]=options_forecast()'
+    'score=1; remove=1; horizon=4; weight=-1;'
+    'end'});
+writeLines('options_Rt.m',{ ...
+    'function [kind,mu,variance,coverage]=options_Rt()'
+    'kind=1; mu=11.7; variance=3.7; coverage=0.99;'
+    'end'});
+clear options options_fit_settings options_forecast options_Rt
 rehash
 y=[2 3 3 5 8 10 12 15 19 24 22 20 18 16 12 8 5 3 3 2]';
 origin='input/daily-demo-cases-test-01-20-2020.txt';
@@ -122,7 +132,7 @@ close all
 set(0,'DefaultFigureVisible',oldVisibility);
 cd(oldDir);
 path(oldPath);
-clear options options_fit_settings
+clear options options_fit_settings options_forecast options_Rt
 rng(oldRng);
 rmdir(folder,'s');
 end

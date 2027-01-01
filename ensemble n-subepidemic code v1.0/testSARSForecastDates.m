@@ -33,5 +33,15 @@ catch err
     rejected = strcmp(err.identifier,'SubEpiPredict:SnapshotDateMismatch');
 end
 assert(rejected);
+% Exercise the one-command experiment without starting the optimizer.
+here=pwd;
+savedPath=path;
+savedRng=rng;
+check=runSARSForecast('check');
+assert(strcmp(here,pwd) && strcmp(savedPath,path) && isequal(savedRng,rng));
+assert(strcmp(check.origin,'04-21-2003') && check.horizon==14 && check.bootstrapPerRank==300);
+assert(isequal(check.observed,[2;1;1;1;0;1;0;0;0;0;0;0;0;1]));
+assert(isequal(check.dates,(datenum(2003,4,22):datenum(2003,5,5))'));
+assert(abs(check.expectedBaselineMAE-29/14)<1e-10);
 fprintf('Singapore SARS forecast dates passed.\n');
 end

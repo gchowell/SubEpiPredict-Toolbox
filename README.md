@@ -6,7 +6,7 @@ SubEpiPredict fits epidemic curves and produces short-term probabilistic forecas
 
 The MATLAB folder keeps its historical name, `ensemble n-subepidemic code v1.0`.
 
-[Quick start](#quick-start) · [Run regression tests](#run-regression-tests) · [Search settings](#adaptive-search) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
+[Quick start](#quick-start) · [Singapore SARS forecast](#score-a-historical-singapore-sars-forecast) · [Run regression tests](#run-regression-tests) · [Search settings](#adaptive-search) · [One-subepidemic validation](#one-subepidemic-validation) · [GrowthPredict comparison](docs/single-growth-validation.md) · [Adaptive onset thresholds](docs/adaptive-threshold.md) · [Use your own data](#use-your-own-data) · [Model settings](#model-settings) · [Forecast evaluation](#forecast-evaluation) · [Rolling origins](#rolling-origin-evaluation) · [Parameter identifiability](#parameter-identifiability) · [Output files](#output-files) · [Python version](#python-version) · [Tutorial paper](https://doi.org/10.1016/j.idm.2024.02.001) · [Video tutorial](https://www.youtube.com/watch?v=lj_-2Kre1qw)
 
 **Refit saved models when upgrading to m13.** Keep m12 files in a separate directory. The new revision preserves component constraints and excludes unused parameters. Use the [run archives](#output-files) for sensitivity comparisons.
 
@@ -97,6 +97,21 @@ In the archived m7 U.S. example, a local search between grid points moved the es
 
 The [Python validation example](docs/adaptive-threshold.md#reproduce-the-local-sensitivity-check) uses two archived grid fits. It illustrates one local search. A new fit can select a different region. To save the figure for a new MATLAB fit, set `U.plotThresholdSensitivity = true;` in [options_fit_settings.m][overrides] before fitting. [Plot the example without refitting](docs/adaptive-threshold.md#try-the-two-panel-figure-without-fitting) · [Fit the U.S. example](docs/adaptive-threshold.md#fit-the-us-example)
 
+## Score a historical Singapore SARS forecast
+
+Start in a fresh MATLAB session at the repository root. The forecast drivers close figures and reset toolbox globals. This example reads both bundled snapshots and leaves your settings files unchanged, even if you normally run with `getperformance = 0`.
+
+```matlab
+cd('ensemble n-subepidemic code v1.0')
+R = runSARSForecast();
+disp(R.summary)
+disp(R.folder)
+```
+
+The fit uses 56 daily case counts from February 25 through April 21, 2003. The remaining 14 counts, from April 22 through May 5, are reserved for scoring. The bundled example uses negative binomial maximum likelihood, up to two generalized logistic sub-epidemics, a standard budget of 20 starts, and 300 requested bootstrap refits per retained rank. The two top-ranked forecasts receive equal weights when both are available. The run uses seed 1 and an existing parallel pool if one is open. For a fast check of the settings, target dates and held-out counts without optimization, run `runSARSForecast('check');` from the code folder.
+
+Each run creates a new `output/SARS-*` folder containing the inputs, local settings, `scores_14day.csv`, `experiment.mat` and the driver outputs. The returned `R.fitDir` and `R.forecastDir` point to the corresponding archives. In `R.summary`, model 0 is the seven-day mean baseline, 1 and 2 are individual ranks, and 102 is their ensemble. The baseline MAE should be 2.071429 cases per day. A relative WIS below 1 indicates improvement over this baseline for this particular forecast. Use [multiple origins](#rolling-origin-evaluation) to assess performance across dates.
+
 ## Run regression tests
 
 Start in the repository root. The [GitHub Actions workflow](.github/workflows/regression.yml) runs on pushes, pull requests and manual dispatch. The three jobs group tests by revision. In m13 each job also tests annual dates, saved-fit readers, parameter constraints and output archives. Native MATLAB exercises the full table and graphics workflow and free-parameter optimization.
@@ -126,6 +141,7 @@ testAnnualOrigins
 testFitReaders
 testParameterConstraints
 testRunExports
+testSARSForecastDates
 ```
 
 The adaptive tests fit a simulated series with two components. They check the saved rankings, independent verification and the second onset. The fixed-parameter test also checks that disabling both adaptive options reproduces the original grid.
