@@ -518,7 +518,7 @@ For a reproducible run, keep the input snapshots and options files with the outp
 
 When comparing calibration windows or smoothing spans for the same area, origin and horizon, copy the ranked trajectory CSVs to a separate results folder after each run. Their filenames omit `calibrationperiod1` and `smoothfactor1`, so the next run can overwrite the earlier forecasts.
 
-The fit and forecast plotters write to the same ranked calibration-score CSV. To retain a calibration table with AICc and relative likelihood, save the fit plotter's output or use the separate `AICc-topRanked-*.csv` from the rankings plotter.
+The fit and forecast plotters write separate calibration CSVs, so you can run them in either order. Use `performance-calibration-fit-topRanked-*.csv` for scores on synthetic calibration samples, AICc and relative likelihood. Use `performance-calibration-topRanked-*.csv` for predictive calibration scores, including WIS. The rankings plotter also reports AICc and relative likelihood in `AICc-topRanked-*.csv`.
 
 | Symptom | What to check |
 |---|---|
