@@ -1,6 +1,6 @@
 # Adaptive onset threshold refinement
 
-Version 2.3.1+m13 · Fit revision `m13`
+Version 2.3.2+m13 · Fit revision `m13`
 
 The default search checks two sources of numerical sensitivity. **Adaptive multistart** tries fresh parameter values at selected thresholds and independently checks the final winner. **Threshold refinement** explores points between grid values for asynchronous models with two or more components.
 

@@ -4,6 +4,14 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.2+m13 — 2027-01-02 (fit revision m13)
+
+- Python now uses one input folder for fitting and verification. If a required verification file is missing, scoring stops with a message naming the file. Use `getperformance=0` to issue a forecast before observations are available.
+- Python forecast manifests record the input source and snapshot filenames. Rolling examples that need to create earlier snapshots use a private copy of the bundled data.
+- MATLAB and Python now include all finite observations when scaling ranked and ensemble forecast plots. Observations outside the 95% prediction interval remain visible, even after a gap in reporting.
+- The documentation clarifies how to score custom data and which calibration CSVs the fit and forecast plotters produce. New regression tests cover input selection and plot limits.
+- Fit revision `m13` is unchanged. If a previous Python run used a custom dataset with a bundled example filename, verify the observed targets in the ranked forecast CSV. Recompute scores with the intended verification file if the targets differ.
+
 ## 2.3.1+m13 — 2027-01-02 (fit revision m13)
 
 - The source archive now includes the MATLAB example and regression runners, checks for the 16 example configurations, and the Python example settings.

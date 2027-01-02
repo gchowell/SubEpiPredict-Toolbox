@@ -142,7 +142,7 @@ from .utils import (
     rng,
 )
 
-__version__ = "2.3.1+m13"
+__version__ = "2.3.2+m13"
 
 import types as _types
 
