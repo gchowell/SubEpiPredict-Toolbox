@@ -7,6 +7,7 @@ logistic sub-epidemics, least squares, few start points and bootstrap refits.
 import csv
 import glob
 import os
+import shutil
 
 import numpy as np
 import pytest
@@ -441,7 +442,11 @@ def test_annual_forecasts_survive_reissue_and_join_to_observations(tmp_path):
         match = sp.benchmark_point_scores(truth, points, [15]*len(points))
         assert match["n_targets"] == horizon
     assert all(path.read_bytes() == contents for path, contents in smaller_files.items())
-    # Score the same four years with the later verification snapshot.
+    # The bundled file with this name must not fill a gap in a custom directory.
+    with pytest.raises(FileNotFoundError, match="12-31-2020.*getperformance=0"):
+        sp.plotForecast_subepidemicFramework(1, "12-31-2016", 4, -1, **kw)
+    # Score the same four years with the explicitly supplied verification snapshot.
+    np.savetxt(tmp_path / filename, full)
     sp.plotForecast_subepidemicFramework(1, "12-31-2016", 4, -1, **kw)
     for path in points:
         names, values = readtable(path)
@@ -534,6 +539,10 @@ def test_rolling_forecast_checks_its_inputs(tmp_path):
 def test_rolling_forecast_scores_dates_and_reuses_fits(tmp_path, capsys):
     out = str(tmp_path / "output")
     inp = str(tmp_path / "input")
+    os.makedirs(inp)
+    for stamp in ("04-20-2020", "04-27-2020", "05-09-2022"):
+        name = f"cumulative-daily-coronavirus-deaths-USA-{stamp}.txt"
+        shutil.copyfile(os.path.join(sp.example_input_dir(), name), os.path.join(inp, name))
     opts = one_model_options()
     kw = dict(options=opts, fit_settings=FS, input_dir=inp, output_dir=out, plot=False)
     # 04-21-2020 has no file of its own: it is written from the most recent file

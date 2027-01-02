@@ -30,7 +30,13 @@ writeText('options_forecast.m',{ ...
 clear options options_fit_settings options_forecast
 rehash
 y=[2 3 3 5 8 10 12 15 19 24 22 20 18 16 12 8 5 3 3 2]';
-allRows=[y;3;2;2]; %#ok<NASGU>
+% The final target is far above the 95% prediction interval.
+allRows=[y;3;2;100]; %#ok<NASGU>
+assert(isequal(subepidemicForecastYLimits(y,[3 NaN 100],0,12,30),[0 120]));
+assert(isequal(subepidemicForecastYLimits(50,[],0,12,30),[0 60]));
+assert(isequal(subepidemicForecastYLimits(y,[NaN Inf],0,12,50),[0 60]));
+assert(isequal(subepidemicForecastYLimits(0,[],0,0,0),[0 1]));
+assert(isequal(subepidemicForecastYLimits(y,-5,0,10,50),[-6 60]));
 save('input/daily-demo-cases-test-01-20-2020.txt','y','-ascii');
 save('input/daily-demo-cases-test-01-23-2020.txt','allRows','-ascii');
 writeText('score.txt',{'1'});
@@ -54,6 +60,16 @@ for j=1:3
     trajectory=singleFile(issued,'ranked(1)-*.csv');
     assert(size(readmatrix(trajectory),1)==windows(j)+3);
     if j==1
+        % Check both ranked panels and the ensemble panel in native MATLAB.
+        for panel=[11 500]
+            fig=findall(0,'Type','figure','Number',panel);
+            ax=findall(fig,'Type','axes');
+            assert(numel(ax)==1+(panel==11));
+            for k=1:numel(ax)
+                bounds=get(ax(k),'YLim');
+                assert(bounds(2)>100,'A plotted verification target was clipped.');
+            end
+        end
         first=trajectory;
         original=fileread(first);
     else

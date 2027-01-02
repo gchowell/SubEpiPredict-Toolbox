@@ -79,7 +79,7 @@ def plotFit_subepidemicFramework(
     plot=True,
     verbose=True,
     *,
-    input_dir="./input",
+    input_dir=None,
 ):
     """Plot the fit of the top-ranked models and write their parameter tables.
 
@@ -421,7 +421,7 @@ def plotRankings_subepidemicFramework(
     plot=True,
     verbose=True,
     *,
-    input_dir="./input",
+    input_dir=None,
 ):
     """Plot the AICc ranking and the sub-epidemic profiles of the top-ranked models.
 
@@ -591,7 +591,7 @@ def plotReproductionNumber(
     plot=True,
     verbose=True,
     *,
-    input_dir="./input",
+    input_dir=None,
 ):
     """Effective reproduction number of the top-ranked models.
 

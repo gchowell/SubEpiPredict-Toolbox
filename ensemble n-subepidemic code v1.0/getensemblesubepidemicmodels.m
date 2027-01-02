@@ -124,6 +124,10 @@ if getperformance
     end
     getperformance = ~isempty(verifiedObservations);
 end
+if ~getperformance
+    % Direct calls without scoring can omit the verification argument.
+    verifiedObservations=[];
+end
 dateColumns = datevec(forecastDates);
 dateColumns = dateColumns(:,1:3);
 
@@ -225,9 +229,10 @@ if printscreen1
     set(line1,'LineWidth',2)
 
 
-    axis([0 length(timevect2)-1 0 max(UB1)*1.2])
+    yBounds=subepidemicForecastYLimits(data1(:,2),verifiedObservations,LB1,issuedPoint,UB1);
+    axis([0 length(timevect2)-1 yBounds])
 
-    line2=[timevect(end) 0;timevect(end) max(UB1)*1.20];
+    line2=[timevect(end) yBounds(1);timevect(end) yBounds(2)];
 
     box on
 

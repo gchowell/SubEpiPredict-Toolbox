@@ -46,7 +46,7 @@ QUANT_NAMES_RANKED = ["Q_%.3f" % q for q in ALPHAQUANTILES]
 # <============================================================================>
 
 
-def load_area_series(filename, outbreak1, cumulative1, input_dir="./input"):
+def load_area_series(filename, outbreak1, cumulative1, input_dir=None):
     """Incidence series of one area (column ``outbreak1``, from 1) of a data file.
 
     A cumulative file is differenced: ``[C(1); diff(C)]``. Returns
@@ -124,7 +124,7 @@ def forecast_dates(first_date, timelags, DT, nfit, horizon, snapshot):
 
 
 def getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT, datevecfirst1, datevecend1, date1,
-            outbreak1, forecastingperiod, input_dir="./input", allow_no_followup=False):  # fmt: skip
+            outbreak1, forecastingperiod, input_dir=None, allow_no_followup=False):  # fmt: skip
     """Observations of the forecast period from the most recent data file.
 
     Port of ``getData.m``. The file is the one dated ``datevecend1``. For

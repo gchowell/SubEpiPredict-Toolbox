@@ -25,7 +25,7 @@ def main():
     args = parser.parse_args()
     opts, _, overrides = sp.example_settings(parallel=args.parallel)
     names = sp.OutputNames(opts, opts.outbreakx, opts.caddate1, args.output)
-    fit = verified_fit(names, opts, "./input", settings=overrides)
+    fit = verified_fit(names, opts, None, settings=overrides)
     s = sp.load_mat(names.abc_mat())
     if s.fitRunId != fit.runId or s.multiStartDiagnostics[-1, 0] != 2:
         raise ValueError("Expected the verified U.S. adaptive screen and independent check.")
@@ -47,7 +47,7 @@ def main():
                       f"onset {result[6]:.4f}, stable {int(result[-1])}", flush=True)
     finally:
         sp.shutdown_pool()
-    verified_fit(names, opts, "./input", settings=overrides, expected_run=fit.runId)
+    verified_fit(names, opts, None, settings=overrides, expected_run=fit.runId)
     path = args.csv or args.output / "winner_checks.csv"
     with path.open("x", newline="", encoding="utf-8") as dest:
         writer = csv.writer(dest)

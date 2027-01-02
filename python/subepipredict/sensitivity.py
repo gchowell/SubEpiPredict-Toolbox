@@ -61,7 +61,7 @@ def _read_profile(source, input_dir):
     return profile
 
 
-def _local_rows(source, nCandidate, parentThreshold, input_dir="./input"):
+def _local_rows(source, nCandidate, parentThreshold, input_dir=None):
     """Use the recorded choice. Failed and partly active trials never enter a panel."""
     for value, name in ((nCandidate, "nCandidate"), (parentThreshold, "parentThreshold")):
         if value is not None and (isinstance(value, bool) or not isinstance(value, Real)
@@ -142,7 +142,7 @@ def _draw(fig, rows, complete):
                bbox_to_anchor=(.52, .02), frameon=False, fontsize=10.5, labelcolor=navy)
 
 
-def plotThresholdSensitivity(source, nCandidate=None, parentThreshold=None, *, input_dir="./input"):
+def plotThresholdSensitivity(source, nCandidate=None, parentThreshold=None, *, input_dir=None):
     """Return a two-panel Matplotlib figure, or None for an empty adaptive profile.
 
     Pass fit.screen, an ABC MAT file, a refinementProfile CSV file or the

@@ -292,7 +292,7 @@ def cadtemporal_of(DT):
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Where the example datasets are looked for when a file is not in ./input:
+# Where to find bundled data when no input folder was supplied and ./input is absent:
 # a folder 'input' inside the package (present only if the data are bundled
 # with an installed copy), then the MATLAB code folder of the repository this
 # 'python' folder belongs to.
@@ -313,28 +313,32 @@ def example_input_dir():
     return None
 
 
-def find_input_file(name, input_dir="./input"):
-    """Full path of a data file, or None: first in ``input_dir``, then among the
-    example datasets of the repository."""
-    for folder in (input_dir,) + _BUNDLED_INPUT_DIRS:
-        path = os.path.join(folder, name)
-        if os.path.isfile(path):
-            return path
-    return None
+def select_input_dir(input_dir=None):
+    """Choose one data source. Never fill gaps in a local dataset from examples."""
+    if input_dir is not None:
+        return os.fspath(input_dir)
+    if os.path.lexists("./input"):
+        return "./input"
+    return example_input_dir() or "./input"
 
 
-def resolve_input_file(name, input_dir="./input"):
-    """Full path of a data file; an error that names the file when it is missing.
+def is_example_dir(folder):
+    """Identify the bundled directories, including symlinks to them."""
+    return any(os.path.realpath(folder) == os.path.realpath(path) for path in _BUNDLED_INPUT_DIRS)
 
-    MATLAB looks only in ``./input``. The fallback to the example datasets of
-    the repository lets the bundled examples run from any working folder.
-    """
-    path = find_input_file(name, input_dir)
+
+def find_input_file(name, input_dir=None):
+    """Return the requested file within the selected data folder, or None."""
+    path = os.path.join(select_input_dir(input_dir), name)
+    return path if os.path.isfile(path) else None
+
+
+def resolve_input_file(name, input_dir=None):
+    """Require the named snapshot in the selected data folder."""
+    folder = select_input_dir(input_dir)
+    path = find_input_file(name, folder)
     if path is None:
-        raise FileNotFoundError(
-            'The data file "%s" was not found in %s or among the example datasets of the toolbox.'
-            % (name, os.path.abspath(input_dir))
-        )
+        raise FileNotFoundError(f'The data file "{name}" was not found in {os.path.abspath(folder)}.')
     return path
 
 

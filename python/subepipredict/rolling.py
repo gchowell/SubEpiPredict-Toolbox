@@ -29,7 +29,10 @@ from .optionsets import options_forecast as default_options_forecast
 from .optionsets import resolve_options
 from .runners import Run_Fit_subepidemicFramework
 from .settings import resolve_fit_settings
-from .utils import Struct, cadtemporal_of, data_file_name, datenum, datestr, datevec, find_input_file, load_matrix, mat2str
+from .utils import (
+    Struct, cadtemporal_of, data_file_name, datenum, datestr, datevec, find_input_file,
+    is_example_dir, load_matrix, mat2str, select_input_dir,
+)
 
 SUMMARY_COLUMNS = [
     "model", "horizon", "dates", "MAE", "Coverage 95%PI", "WIS", "WIS relative to baseline (ratio of means)",
@@ -206,7 +209,7 @@ def subepidemicRollingForecast(
     options=None,
     options_forecast=None,
     fit_settings=None,
-    input_dir="./input",
+    input_dir=None,
     output_dir="./output",
     plot=True,
 ):
@@ -250,7 +253,8 @@ def subepidemicRollingForecast(
     the forecasts are scored against. For a date without its own file, the
     file is written to ``input_dir`` from the first rows of that most recent
     file. A file that already exists is used as it is, and a difference from
-    the most recent file is reported.
+    the most recent file is reported. If a bundled example requires new
+    snapshots, the run uses a private copy. R.inputDir gives the folder used.
 
     Returns a Struct ``R``: ``dates``, ``status`` (one row per date, see
     ``statusColumns``), ``notes``, ``scores`` (one row per date, model and
@@ -335,6 +339,7 @@ def subepidemicRollingForecast(
 
     # ---------------------------------------------- the most recent data file
     latestName = fileName(datestr(datenum(datevecend1), "mm-dd-yyyy"))
+    input_dir = select_input_dir(input_dir)
     latestPath = find_input_file(latestName, input_dir)
     if latestPath is None:
         raise SubEpiPredictError(
@@ -396,6 +401,19 @@ def subepidemicRollingForecast(
 
     os.makedirs(output_dir, exist_ok=True)
     archive = RunExport(output_dir, "rolling")
+    # Derive missing origins only from the selected series. Keep bundled
+    # examples read-only, even when they were selected automatically.
+    bundled = is_example_dir(input_dir)
+    if bundled:
+        requested = {fileName(datestr(day)) for day in dateNumbers}
+        if any(find_input_file(name, input_dir) is None for name in requested):
+            staging = archive.folder / "input"
+            staging.mkdir()
+            for name in requested | {latestName}:
+                source = find_input_file(name, input_dir)
+                if source is not None:
+                    shutil.copyfile(source, staging / name)
+            input_dir = staging
     forecast_paths = []
     scores = np.zeros((0, len(SCORES_COLUMNS)))
 
@@ -612,8 +630,10 @@ def subepidemicRollingForecast(
     R.summaryColumns = summaryColumns
     R.horizon = forecastingperiod
     R.archiveDir = str(archive.folder)
+    R.inputDir = os.fspath(input_dir)
     R.forecastDirs = forecast_paths
     metadata = dict(area=outbreakx, dates=R.dates, horizon=forecastingperiod, weight_type1=weight_type1,
+                    inputSource="bundled" if bundled else "local", verificationFile=latestName,
                     calibrationperiod1=opts.calibrationperiod1, status=status, notes=notes,
                     forecasts=[os.path.relpath(path, output_dir) for path in forecast_paths])
     R.scoresFile = ""

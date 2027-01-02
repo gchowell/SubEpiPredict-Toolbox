@@ -22,7 +22,7 @@ from .settings import (
     subepidemicFitSignature,
     subepidemicSeed,
 )
-from .utils import Struct, cadtemporal_of, data_file_name, load_matrix, mat2str, resolve_input_file
+from .utils import Struct, cadtemporal_of, data_file_name, is_example_dir, load_matrix, mat2str, resolve_input_file
 
 
 class FitResults(list):
@@ -42,7 +42,7 @@ def Run_Fit_subepidemicFramework(
     caddate1_pass=None,
     options=None,
     fit_settings=None,
-    input_dir="./input",
+    input_dir=None,
     output_dir="./output",
     plot=True,
     verbose=True,
@@ -63,8 +63,8 @@ def Run_Fit_subepidemicFramework(
     fit_settings : fit settings: a dict of overrides, a function returning
         one, or the result of :func:`subepidemicFitSettings`. MATLAB reads
         ``options_fit_settings.m``.
-    input_dir : folder of the data files (default ``./input``; the example
-        datasets of the repository are found from any folder)
+    input_dir : use only this data folder. If omitted, use ``./input`` when
+        present, otherwise use the bundled example folder.
     output_dir : folder of the result files (default ``./output``; created)
     plot : draw the figures of the fit (figures 10, 99, 100)
     verbose : print the progress and the summaries
@@ -178,6 +178,7 @@ def Run_Fit_subepidemicFramework(
         # The key and the fit must see exactly the same snapshot.
         column = source[:, outbreak1 - 1]
         identity = begin_fit(names, opts, column)
+        identity.inputSource = "bundled" if is_example_dir(os.path.dirname(datapath)) else "local"
 
         if plot:
             import matplotlib.pyplot as plt

@@ -150,17 +150,25 @@ The first script uses the matched forecast archives to draw a PNG and PDF. The s
 
 ### Your own data
 
-Put the file in `./input` under the folder you run Python from, named as the main README describes, and pass options that match its name:
+Pass the same `input_dir` to the fit, forecast and reporting functions. Python looks only in that folder for both the fitting snapshot and later observations. If you omit `input_dir`, Python uses `./input` when it exists and the bundled examples otherwise. To select the examples explicitly, pass `input_dir=sp.example_input_dir()` from a checkout that includes the example datasets.
+
+For example, place 24 weekly counts starting October 1, 2023 in `./input/weekly-flu-cases-Chile-03-15-2024.txt`. With only that file, issue a four-week forecast without scores.
 
 ```python
+import subepipredict as sp
+
 opts = sp.options().replace(cumulative1=0, outbreakx=1, caddate1='03-15-2024', cadregion='Chile',
                             caddisease='flu', datatype='cases', DT=7,
                             datevecfirst1=[2023, 10, 1], datevecend1=[2024, 6, 30])
-sp.Run_Fit_subepidemicFramework(options=opts)
-sp.plotForecast_subepidemicFramework(options=opts)
+run = dict(options=opts, input_dir="./input", output_dir="./output-chile")
+sp.Run_Fit_subepidemicFramework(**run)
+forecast = sp.options_forecast().replace(forecastingperiod=4, getperformance=0)
+sp.plotForecast_subepidemicFramework(options_forecast=forecast, **run)
 ```
 
-`input_dir=` and `output_dir=` change the two folders.
+For retrospective scoring, put the full series through June 30 in `weekly-flu-cases-Chile-06-30-2024.txt` in the same folder. Rerun the forecast with `options_forecast=forecast.replace(getperformance=1)`. When a required verification snapshot is missing, the error names the expected file. Rolling evaluation always requires the latest snapshot. If a bundled rolling example needs to create an earlier snapshot, it uses a private copy. The result's `inputDir` records the working folder.
+
+For prior custom forecasts, compare the observed target values in the ranked CSV with the intended data before using their scores. New forecast manifests record the data source (local or bundled), the fitting filename and the verification filename used for scoring. Ranked and ensemble prediction intervals retain their calculated values. The vertical axis includes finite observations outside the intervals, even after gaps in reporting.
 
 ## MATLAB to Python
 

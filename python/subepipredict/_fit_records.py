@@ -18,7 +18,7 @@ from .errors import SubEpiPredictError
 from .io import from_json, load_mat, save_mat, to_json
 from .search import unique_rows_stable
 from .settings import FIT_REVISION, subepidemicFitSignature
-from .utils import Struct, data_file_name, load_matrix, resolve_input_file
+from .utils import Struct, data_file_name, is_example_dir, load_matrix, resolve_input_file
 
 
 def _marker(names):
@@ -164,6 +164,13 @@ def verified_fit(names, opts, input_dir, *, settings=None, expected_run=None):
                 "SubEpiPredict:IncompleteFit",
                 f"Missing calibration snapshot {filename}. Restore it or set input_dir to its folder.",
             ) from exc
+        # The user's calibration file may be a byte-for-byte copy of an
+        # example. Matching history alone does not authorize example targets.
+        if first.get("inputSource") == "local" and is_example_dir(os.path.dirname(datapath)):
+            raise SubEpiPredictError(
+                "SubEpiPredict:IncompleteFit",
+                "This fit used local data. Set input_dir to the original local snapshot folder.",
+            )
         source = load_matrix(datapath)
         column = source[:, int(names.outbreakx) - 1]
         _require(record.calibrationFingerprint == _fingerprint(names, opts, column),

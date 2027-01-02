@@ -27,14 +27,14 @@ def quickstart_fit(output, parallel=False):
     area, origin = opts.outbreakx, opts.caddate1
     names = sp.OutputNames(opts, area, origin, output)
     try:
-        verified_fit(names, opts, "./input", settings=settings)
+        verified_fit(names, opts, None, settings=settings)
     except sp.SubEpiPredictError:
         try:
             sp.Run_Fit_subepidemicFramework(area, origin, options=opts, fit_settings=settings,
                                             output_dir=output, plot=False)
         finally:
             sp.shutdown_pool()
-        verified_fit(names, opts, "./input", settings=settings)
+        verified_fit(names, opts, None, settings=settings)
     return names
 
 
@@ -51,7 +51,7 @@ def _export(output, stage, dpi, parallel):
         raise ValueError("Check the U.S. verification snapshot.")
     targets = np.column_stack((days, truth))
     names = quickstart_fit(output, parallel)
-    fit = verified_fit(names, opts, "./input", settings=settings)
+    fit = verified_fit(names, opts, None, settings=settings)
     if fit.count != opts.topmodelsx:
         raise ValueError("The U.S. example requires all four ranked fits.")
     report = dict(options=opts, output_dir=output, verbose=False)
@@ -134,7 +134,7 @@ def _export(output, stage, dpi, parallel):
     check_targets(Path(archives[-1]), 30, -1)
     save(10, "ranked_forecasts.png")
     save(500, "ensembles.png")
-    verified_fit(names, opts, "./input", settings=settings, expected_run=fit.runId)
+    verified_fit(names, opts, None, settings=settings, expected_run=fit.runId)
     trace = sp.load_mat(names.abc_mat()).multiStartDiagnostics
     if not trace.size or trace[-1, 0] != 2 or trace[-1, -1] not in (0, 1):
         raise ValueError("The saved screen lacks the independent optimization check.")

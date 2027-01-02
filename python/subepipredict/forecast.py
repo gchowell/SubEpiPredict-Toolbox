@@ -46,7 +46,10 @@ from .scores import (
 )
 from .settings import resolve_fit_settings, subepidemicSeed
 from .search import unique_rows_stable as unique_rows
-from .utils import _stage_rng, cadtemporal_of, datenum, datevec, num2ordinal, num2str, quantile
+from .utils import (
+    _stage_rng, cadtemporal_of, data_file_name, datenum, datestr, datevec,
+    is_example_dir, num2ordinal, num2str, quantile, select_input_dir,
+)
 
 DOUBLING_NAMES = ["i_th doubling", "db mean", "db 95%CI LB", "db 95% CI UB", "prob. i_th doubling"]
 MEDIAN_COLUMNS = ["predictive_median", "model_median", "point_forecast", "point_score_uses_model_median", "predictive_mean"]
@@ -58,7 +61,7 @@ FORECAST_VALUE_NAMES = ["data", "median", "LB", "UB"] + MEDIAN_COLUMNS
 # <============================================================================>
 
 
-def subepidemicAvailableTopModels(topmodels, names, *, input_dir="./input"):
+def subepidemicAvailableTopModels(topmodels, names, *, input_dir=None):
     """Return the requested ranks retained by a complete, current fit.
 
     Check all committed members even if only a subset will be displayed.
@@ -120,7 +123,7 @@ def subepidemicSkippedRefits(label, rank1, nSkipped, nRefits, firstMessage, sett
     )  # fmt: skip
 
 
-def load_ranked(names, rank, *, committed=None, input_dir="./input"):
+def load_ranked(names, rank, *, committed=None, input_dir=None):
     """The saved fit of one ranked model as a Struct of plain values.
 
     Reads ``modifiedLogisticPatch-ensem-...-rank-<k>.mat`` and unwraps the
@@ -219,8 +222,15 @@ def _forecast_observations(cumulative1, cadtemporal, caddisease, datatype, cadre
         return np.empty(0)
     # getData takes the preceding year for annual data and the first target for daily/weekly data.
     lookup_date = datevec(dates[nfit - 1 if DT == 365 else nfit])
-    return getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
-                   datevecfirst1, datevecend1, lookup_date, area, len(dates) - nfit, input_dir, allow_no_followup=True)
+    try:
+        return getData(cumulative1, cadtemporal, caddisease, datatype, cadregion, DT,
+                       datevecfirst1, datevecend1, lookup_date, area, len(dates) - nfit,
+                       input_dir, allow_no_followup=True)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"{exc} Supply the verification snapshot in the same folder as the calibration data "
+            "or set getperformance=0 to issue an unscored forecast."
+        ) from exc
 
 
 def _write_forecast_table(path, DT, dates, observed, median, lower, upper, model_median, predictive_mean):
@@ -255,17 +265,22 @@ def _predictive_mean(draws, weights=None):
                      out=np.full(x.shape[0], np.nan), where=totals > 0)
 
 
-def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs):
+def _interval_panel(ax, timevect2, LB1, UB1, median, data1, timevect_end, fs, targets=()):
     """Gray 95% band, median, limits, data and the line at the end of the calibration period."""
     ax.fill_between(timevect2, LB1, UB1, color=(0.8, 0.8, 0.8))
     ax.plot(timevect2, median, "r-", linewidth=2)
     ax.plot(timevect2, LB1, "k--", linewidth=2)
     ax.plot(timevect2, UB1, "k--", linewidth=2)
     ax.plot(data1[:, 0], data1[:, 1], "ko", markerfacecolor="none", markeredgewidth=1.5)
-    top = float(np.nanmax(UB1)) * 1.2 if np.nanmax(UB1) > 0 else 1.0
+    # A miss can lie outside the band, even after a gap in the target series.
+    values = np.concatenate((LB1, UB1, median, data1[:, 1], targets))
+    finite = values[np.isfinite(values)]
+    bottom = 1.2 * float(np.min(finite, initial=0))
+    peak = float(np.max(finite, initial=0))
+    top = 1.2 * peak if peak > 0 else 1.0
     ax.set_xlim(0, len(timevect2) - 1)
-    ax.set_ylim(0, top)
-    ax.plot([timevect_end, timevect_end], [0, top], "k--", linewidth=2)
+    ax.set_ylim(bottom, top)
+    ax.plot([timevect_end, timevect_end], [bottom, top], "k--", linewidth=2)
     ax.tick_params(labelsize=fs - 3)
 
 
@@ -286,7 +301,7 @@ def getensemblesubepidemicmodels(
     cumulative1, cadfilename1, datevecfirst1, npatches_fixed, onset_fixed, smoothfactor1, outbreakx, cadregion,
     caddate1, caddisease, datatype, flag1, method1, dist1, calibrationperiod1, topmodels1, forecastingperiod,
     getperformance, weight_type1, WISC_hash, WISF_hash, printscreen1, ensemblePanelGrid=None, *,
-    input_dir="./input", output_dir="./output", return_point_median=False, verified_observations=None,
+    input_dir=None, output_dir="./output", return_point_median=False, verified_observations=None,
     _expected_run_id=None, _export_dir=None,
 ):  # fmt: skip
     """Ensemble forecast of the top-ranked models ``topmodels1`` and its scores.
@@ -324,6 +339,7 @@ def getensemblesubepidemicmodels(
     abc = load_mat(os.path.join(output_dir, abcName))
     if not abc.get("fitRunId") or (_expected_run_id is not None and abc.fitRunId != _expected_run_id):
         raise SubEpiPredictError("SubEpiPredict:IncompleteFit", "Missing or mismatched ranking ID. Refit first.")
+    input_dir = select_input_dir(input_dir)
     if _expected_run_id is None:
         # The public helper may also be called outside the verified forecast driver.
         committed = verified_screen(os.path.join(output_dir, abcName), input_dir, abc.fitRunId)
@@ -449,7 +465,8 @@ def getensemblesubepidemicmodels(
         else:
             fig = plt.figure(500, figsize=(6.2 * ensemblePanelGrid[1], 4.6 * ensemblePanelGrid[0]))
         ax = fig.add_subplot(ensemblePanelGrid[0], ensemblePanelGrid[1], last - 1)
-        _interval_panel(ax, timevect2, LB1, UB1, ensemble_point, data1, timevect[-1], fs)
+        _interval_panel(ax, timevect2, LB1, UB1, ensemble_point, data1, timevect[-1], fs,
+                        targets=data2 if getperformance and forecastingperiod else ())
         date_ticks(ax, datevecfirst1, timelags, DT, len(timevect2))
         ax.set_ylabel("%s %s" % (caddisease, datatype), fontsize=fs)
         ax.set_title("Ensemble(%s)" % num2str(last), fontsize=fs, fontweight="bold")
@@ -549,7 +566,7 @@ def plotForecast_subepidemicFramework(
     options=None,
     options_forecast=None,
     fit_settings=None,
-    input_dir="./input",
+    input_dir=None,
     output_dir="./output",
     plot=True,
     verbose=True,
@@ -644,6 +661,8 @@ def plotForecast_subepidemicFramework(
 
     # Verify all saved ranks before writing even the first forecast. A
     # previous run may have left extra ranks above this fit's actual count.
+    # Lock calibration and verification to the same directory for the whole forecast.
+    input_dir = select_input_dir(input_dir)
     committed = verified_fit(names, opts, input_dir, expected_run=_expected_run_id)
     topmodels1 = _retained_ranks(topmodels1, committed)
 
@@ -661,8 +680,6 @@ def plotForecast_subepidemicFramework(
     printscreen1 = bool(plot)
     weight_type1, _ = ensemble_weight_rule(fopts.weight_type1 if weight_type1_pass is None else weight_type1_pass)
 
-    archive = RunExport(output_dir, "forecast", committed.runId)
-    exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
     nTop = max(topmodels1)
     WISC_hash = np.full(nTop, np.nan)  # WISC of the calibration period, for weight codes 2 and 3
 
@@ -709,6 +726,10 @@ def plotForecast_subepidemicFramework(
                                    "The verification snapshot ends before the first target. Issuing the forecast without scores.")
                 getperformance = 0
                 scored = False
+        if cc1 == 1:
+            # Do not leave an empty forecast directory when verification fails.
+            archive = RunExport(output_dir, "forecast", committed.runId)
+            exports = OutputNames(opts, outbreakx, caddate1, archive.folder)
         rank1 = S.rank1
         outbreak1 = S.outbreak1
         factor1 = S.factor1
@@ -814,7 +835,8 @@ def plotForecast_subepidemicFramework(
         ax11 = None
         if printscreen1:
             ax11 = fig11.add_subplot(rows, cols, cc1)
-            _interval_panel(ax11, timevect2, LB1, UB1, point_forecast, data1, timevect[-1], fs)
+            _interval_panel(ax11, timevect2, LB1, UB1, point_forecast, data1, timevect[-1], fs,
+                            targets=data2 if scored else ())
             date_ticks(ax11, datevecfirst1, timelags, DT, len(timevect2))
             ax11.set_ylabel("%s %s" % (caddisease, datatype), fontsize=fs)
             ax11.set_title("%s Ranked Model" % num2ordinal(rank1), fontsize=fs, fontweight="bold")
@@ -1074,7 +1096,14 @@ def plotForecast_subepidemicFramework(
     ]
     if deletetempfiles:
         retire.extend(names.forecast_mat(forecastingperiod, j) for j in topmodels1)
+    # Record source type and snapshot names without exporting a user's local path.
+    def snapshot_name(stamp):
+        return data_file_name(cumulative1, cadtemporal, caddisease, datatype, cadregion, stamp)
+
     path = archive.publish(retire=retire, area=outbreakx, origin=caddate1, horizon=forecastingperiod,
+                           inputSource="bundled" if is_example_dir(input_dir) else "local",
+                           calibrationFile=snapshot_name(caddate1),
+                           verificationFile=snapshot_name(datestr(datenum(datevecend1))) if scored else None,
                            calibrationperiod1=calibrationperiod1, weight_type1=weight_type1,
                            calibrationDistribution="predictive draws", scored=bool(scored),
                            ranks=topmodels1, verificationDate=datevecend1, settings=fitSettings)

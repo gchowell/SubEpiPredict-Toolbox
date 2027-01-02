@@ -620,9 +620,10 @@ for run_id=-1
             line1=plot(data1(:,1),data1(:,2),'ko');
             set(line1,'LineWidth',2)
 
-            axis([0 length(timevect2)-1 0 max(UB1)*1.2])
+            yBounds=subepidemicForecastYLimits(data1(:,2),forecastConfig.observed,LB1,issuedPoint,UB1);
+            axis([0 length(timevect2)-1 yBounds])
 
-            line2=[timevect(end) 0;timevect(end) max(UB1)*1.20];
+            line2=[timevect(end) yBounds(1);timevect(end) yBounds(2)];
 
             box on
 

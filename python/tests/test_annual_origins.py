@@ -1,5 +1,8 @@
 """Annual observations become available on their anniversary, never on January 1 by default."""
 
+from pathlib import Path
+import shutil
+
 import numpy as np
 import pytest
 
@@ -8,21 +11,27 @@ from subepipredict.io import check_snapshot, forecast_dates, getData, snapshot_r
 from subepipredict.utils import datenum, datevec
 
 
+@pytest.fixture
+def annual_snapshots(tmp_path, input_dir):
+    name = "yearly-copd-deaths-CHATHAM-12-31-2020.txt"
+    shutil.copyfile(Path(input_dir) / name, tmp_path / name)
+
+
 FIRST = [2000, 12, 31]
 LATEST = [2020, 12, 31]
 
 
 @pytest.mark.parametrize("bad", ["01-01-2019", "12-30-2019", datenum(2019, 1, 1), datenum(2019, 12, 31) - 0.25])
-def test_annual_batch_rejected_before_any_snapshot(tmp_path, bad):
+def test_annual_batch_rejected_before_any_snapshot(tmp_path, bad, annual_snapshots):
     # A valid date sorted before the invalid one must not leave an input or fit file.
     with pytest.raises(sp.SubEpiPredictError, match="RollingInput"):
         sp.subepidemicRollingForecast(["12-31-2018", bad], 1, 1, -1, options=sp.options_copd(),
                                      input_dir=tmp_path, output_dir=tmp_path / "output", plot=False)
-    assert not list(tmp_path.glob("yearly*.txt"))
+    assert [p.name for p in tmp_path.glob("yearly*.txt")] == ["yearly-copd-deaths-CHATHAM-12-31-2020.txt"]
     assert not list(tmp_path.rglob("*.mat"))
 
 
-def test_one_origin_one_target(tmp_path):
+def test_one_origin_one_target(tmp_path, annual_snapshots):
     opts = sp.options_copd().replace(flag1=sp.GGM, npatches_fixed=1, numstartpoints=1, B=2)
     settings = dict(useParallel=False, rngSeed=1, rLB=100, rUB=100, pLB=0, pUB=0, enhancedStarts=1)
     result = sp.subepidemicRollingForecast(
