@@ -2,7 +2,7 @@
 
 SubEpiPredict fits epidemic curves and produces short-term probabilistic forecasts in MATLAB and [Python](python/README.md). It models incidence as the sum of overlapping sub-epidemics. Candidate models can fit the same observed curve with different component trajectories. The toolbox ranks these models by the corrected Akaike information criterion (AICc), forecasts from each retained fit, and combines their forecasts in ensembles.
 
-**Version 2.3.0+m13** · Fit revision `m13` · [Changelog](CHANGELOG.md) · [Regression workflow](.github/workflows/regression.yml)
+**Version 2.3.1+m13** · Fit revision `m13` · [Changelog](CHANGELOG.md) · [Regression workflow](.github/workflows/regression.yml)
 
 The MATLAB folder keeps its historical name, `ensemble n-subepidemic code v1.0`.
 

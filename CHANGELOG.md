@@ -4,6 +4,12 @@ One version number covers the MATLAB toolbox and the Python port. It is recorded
 
 The **fit revision** (`fitRevision` in `subepidemicFitSignature.m`, `FIT_REVISION` in the Python port) changes whenever the numbers of a fit can change. Every change of fit revision gets a new version, so a version identifies the numbers it produces.
 
+## 2.3.1+m13 — 2027-01-02 (fit revision m13)
+
+- The source archive now includes the MATLAB example and regression runners, checks for the 16 example configurations, and the Python example settings.
+- Both guides describe the updated example presets. The archive includes all eight m13 PNG figures, the four-day forecast comparison PDF, the score table and the supporting validation files.
+- The fit revision remains `m13`. Refit any analysis whose input data or fit settings have changed.
+
 ## 2.3.0+m13 — 2027-01-01 (fit revision m13)
 
 - Refit after upgrading. The new fit revision preserves labels for components with different constraints and excludes unused model parameters from estimation and uncertainty summaries. Custom bounds for an unused coordinate have no effect.
